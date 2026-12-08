@@ -830,20 +830,12 @@ body {
 
 /* Small phones: drop the least important bits so nothing is ever pushed
    off-screen. */
-@media (max-width: 440px) {
-  .nav-clock {
-    display: none;
-  }
-}
 
 @media (max-width: 340px) {
   .pole-chip {
     display: none;
   }
 
-  .listener-pill {
-    display: none;
-  }
 }
 
 .foot-tagline .ui-icon { width: 1.1em; height: 1.1em; }
@@ -907,4 +899,105 @@ body:has(.guide-overlay, .sp-page, .sl-root, .lyrics-modal-overlay, .playlist-mo
 @media (max-width: 860px) {
   .mode-seg { display: none; }
   .mode-menu { display: block; }
+}
+
+/* ---------- Mobile: time beside Mode button + compact transparent mode switch above search ---------- */
+.mobile-mode-row { display: none; }
+
+@media (max-width: 860px) {
+  /* Show the clock (time) next to the Mode button on every phone, as on desktop */
+  .nav-clock { display: flex !important; align-items: flex-end; padding: 0; flex: 0 0 auto; }
+  .nav-clock-time { font-size: 13px; }
+  .nav-clock-seconds { display: none; }
+  .nav-clock-date { display: none; }
+  .topbar-right { gap: 6px; min-width: 0; }
+
+  .mobile-mode-row {
+    position: relative; z-index: 2;
+    display: flex; justify-content: center;
+    padding: 0 12px 2px;
+  }
+  .mobile-mode-row .mode-seg {
+    display: inline-grid; padding: 2px;
+    background: rgba(21, 10, 13, 0.22);
+    border-color: rgba(244, 232, 216, 0.16);
+    backdrop-filter: blur(6px) saturate(130%); -webkit-backdrop-filter: blur(6px) saturate(130%);
+    box-shadow: 0 4px 14px -8px rgba(0, 0, 0, 0.6);
+  }
+  .mobile-mode-row .mode-seg-thumb { top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); opacity: 0.92; }
+  .mobile-mode-row .mode-seg-btn { height: 26px; padding: 0 11px; gap: 5px; font-size: 11px; letter-spacing: 0.02em; }
+  .mobile-mode-row .mode-seg-btn .ui-icon { width: 12px; height: 12px; }
+}
+@media (max-width: 440px) {
+  .nav-clock { display: flex !important; }   /* override the old "hide clock on small phones" rule */
+  .nav-clock-time { font-size: 12px; }
+  .brand { font-size: clamp(12px, 3.8vw, 15px); }
+}
+@media (max-width: 340px) {
+  .pole-chip { display: none; }
+  .mode-menu-btn { padding: 0 8px; }
+}
+
+/* ---------- Mobile navbar: no Mode dropdown beside the clock, full "RaunakNama" visible ----------
+   The Default / Recommended switch stays available in the compact row above the search bar. */
+@media (max-width: 860px) {
+  .topbar .mode-menu { display: none !important; }
+}
+@media (max-width: 640px) {
+  .topbar-left { flex: 1 0 auto; min-width: auto; }
+  .topbar-mark { flex: 0 0 auto; min-width: auto; }
+  .brand {
+    flex: 0 0 auto;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+    font-size: clamp(13px, 4.4vw, 17px);
+  }
+  .topbar-right { flex: 0 0 auto; }
+}
+
+/* ---------- Mobile navbar clock: same as desktop (time + seconds + day/date), fully responsive ----------
+   Seconds and date are now visible on phones too. Every size below scales with the
+   viewport (clamp + vw) so "RaunakNama" is never clipped and nothing overflows. */
+@media (max-width: 860px) {
+  .topbar { gap: clamp(4px, 1.4vw, 8px); }
+  .topbar-left { flex: 0 1 auto; min-width: 0; gap: clamp(5px, 1.8vw, 8px); }
+  .topbar-mark { flex: 0 0 auto; min-width: auto; gap: clamp(4px, 1.4vw, 6px); }
+  .brand {
+    flex: 0 0 auto;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+    font-size: clamp(12px, 4vw, 17px);
+  }
+  .topbar-right { flex: 0 0 auto; min-width: 0; gap: clamp(4px, 1.4vw, 8px); }
+
+  .nav-clock {
+    display: flex !important;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.1;
+    padding: 0;
+    white-space: nowrap;
+  }
+  .nav-clock-time { font-size: clamp(11px, 3.4vw, 15px); white-space: nowrap; }
+  .nav-clock-seconds { display: inline; font-size: clamp(8.5px, 2.5vw, 11px); }
+  .nav-clock-date {
+    display: block;
+    font-size: clamp(7px, 2.1vw, 10px);
+    letter-spacing: clamp(0.02em, 0.4vw, 0.08em);
+    white-space: nowrap;
+  }
+}
+
+/* Very narrow phones: tighten the non-text chrome so brand + full clock still fit */
+@media (max-width: 380px) {
+  .topbar { padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); }
+  .hamburger-btn { width: 32px; height: 32px; border-radius: 9px; }
+  .listener-pill { padding: 5px; }
+  .listener-pill .dot { margin: 0; }
+}
+@media (max-width: 340px) {
+  .pole-chip { display: none; }
 }

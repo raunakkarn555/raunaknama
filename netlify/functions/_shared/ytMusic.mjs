@@ -37,6 +37,9 @@ function getClient({ network = false } = {}) {
   return clientPromise;
 }
 
+// Shared with playlist-import.mjs (playlist browsing needs the same light session).
+export { getClient as getYtClient };
+
 // Start building the session as soon as the function instance boots.
 getClient().catch(() => {});
 

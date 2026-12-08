@@ -166,7 +166,7 @@ export default function useMediaSession({ track, isPlaying, actions }) {
   useEffect(() => {
     const active = () => audioEngine.getActive();
     const play = () => { const a = active(); if (a) a.play().catch(() => {}); };
-    const pause = () => { const a = active(); if (a) a.pause(); };
+    const pause = () => { audioEngine.userPause(); const a = active(); if (a) a.pause(); };
     const seekTo = (t) => {
       const a = active();
       if (!a || t == null || !Number.isFinite(t)) return;

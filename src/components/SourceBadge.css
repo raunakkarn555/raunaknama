@@ -73,3 +73,16 @@
 @media (prefers-reduced-motion: reduce) {
   .src-switch-thumb { transition: none; }
 }
+
+/* Compact variant: YouTube / JioSaavn toggle under the playlist name */
+.src-row--head { margin-top: 6px; }
+.src-switch--compact { padding: 2px; max-width: 100%; }
+.src-switch--compact .src-switch-thumb { top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); }
+@media (max-width: 640px) {
+  .src-switch.src-switch--compact { display: inline-grid; width: auto; max-width: 100%; }
+  .src-switch--compact .src-switch-btn { padding: 3px 9px; min-height: 22px; gap: 5px; font-size: 0.66rem; letter-spacing: 0.01em; }
+  .src-switch--compact .src-dot { width: 5px; height: 5px; box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 22%, transparent); }
+}
+@media (max-width: 380px) {
+  .src-switch.src-switch--compact .src-switch-btn { padding: 3px 7px; font-size: 0.62rem; gap: 4px; min-height: 20px; }
+}

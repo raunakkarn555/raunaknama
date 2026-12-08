@@ -26,6 +26,8 @@ import {
 import ArtistPage, { ArtistSearchCard } from "./ArtistPage";
 import SyncedLyrics from "./SyncedLyrics";
 import FullPlayer from "./FullPlayer";
+import SongMenu, { KebabIcon, InfoIcon } from "./SongMenu";
+import { downloadTrack } from "../lib/downloadTrack";
 import Icon from "./Icon";
 import SearchHistory, { saveSearchQuery } from "./SearchHistory";
 import ScriptToggle from "./ScriptToggle";
@@ -135,6 +137,13 @@ const rampAudioVolume = (el, from, to, durationMs, rafRef, onDone) => {
 // Never show tool / provider names in the UI.
 const scrubBrand = (text) =>
   String(text ?? "").replace(/yt-?dlp/gi, "the streaming service").replace(/youtube/gi, "the source");
+
+// Max characters of a playlist name shown in the UI; longer names get "…".
+const PLAYLIST_NAME_MAX = 28;
+const clipName = (text, max = PLAYLIST_NAME_MAX) => {
+  const t = String(text ?? "").trim();
+  return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t;
+};
 
 const formatTime = (secs) => {
   if (!secs || Number.isNaN(secs) || !Number.isFinite(secs)) return "0:00";
@@ -343,6 +352,13 @@ const UploadIcon = () => (
     <path d="M12 15V5" />
     <path d="M7 10l5-5 5 5" />
     <path d="M5 19h14" />
+  </svg>
+);
+
+const LinkIcon = () => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
   </svg>
 );
 
@@ -674,8 +690,10 @@ const loadLocalPlaylists = () => {
 const persistLocalPlaylists = (list) => {
   try {
     window.localStorage.setItem(LOCAL_PLAYLISTS_STORAGE_KEY, JSON.stringify(list));
+    return true;
   } catch (err) {
     console.warn("Could not save local playlists to this device's storage:", err);
+    return false; // e.g. storage full — the playlist importer checks this
   }
 };
 
@@ -886,6 +904,14 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     return typeof saved === "number" && saved >= 0 && saved <= 1 ? saved : 1;
   });
   const [showQueue, setShowQueue] = useState(false);
+  const drawerQueueRef = useRef(null);
+
+  // ---------- "Up next" queue (user-added songs) + song menu ----------
+  const [userQueue, setUserQueue] = useState([]);
+  const userQueueRef = useRef([]);
+  const queueReturnRef = useRef(null); // "playlist" when queued songs interrupted a playlist: resume it afterwards
+  const [songMenu, setSongMenu] = useState(null); // { track, details }
+  const [downloadStates, setDownloadStates] = useState({}); // track id -> "busy" | 0..1
 
   // ---------- Lyrics (lrclib.net) ----------
   // Plain, unsynchronised display only — just the words for whichever
@@ -980,6 +1006,12 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   const [addToPlaylistFeedback, setAddToPlaylistFeedback] = useState("");
   // A playlist that arrived through a share link, waiting for "Save / Cancel".
   const [importPreview, setImportPreview] = useState(null);
+  // "Import playlist from link" (YouTube Music / YouTube, JioSaavn) — result is saved on this device only.
+  const [showImportLinkModal, setShowImportLinkModal] = useState(false);
+  const [importLink, setImportLink] = useState("");
+  const [importLinkPhase, setImportLinkPhase] = useState("idle"); // idle | fetching
+  const [importLinkError, setImportLinkError] = useState("");
+  const importLinkAbortRef = useRef(null);
 
   // Liked/favorited tracks — heart icon, saved only on this device.
   const [likedTracks, setLikedTracks] = useState(() => loadLikedTracks());
@@ -1638,6 +1670,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     }
 
     if (!currentTrack) {
+      audioEngine.userPause();
       audio.removeAttribute("src");
       audio.pause();
       setIsTrackLoading(false);
@@ -2156,7 +2189,61 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   }, []);
 
   // 4. Playback Controls
+  const setQueue = (next) => { userQueueRef.current = next; setUserQueue(next); };
+  const queueTrackOf = (t) => ({
+    id: t.id, title: t.title, channel: t.channel || null, duration: t.duration || null,
+    thumbnailUrl: t.thumbnailUrl || null, albumCover: t.albumCover || null, isMusic: !!t.isMusic,
+    artists: t.artists, album: t.album || null, permaUrl: t.permaUrl || null,
+  });
+  const addToQueue = (track) => {
+    if (!track?.id) return;
+    setQueue([...userQueueRef.current, queueTrackOf(track)]);
+    pushToast(`Added to queue: ${track.title}`, "success", 2500);
+    setTimeout(() => ensureStandbyRef.current?.(), 0); // start buffering it if it is the very next song
+  };
+  const playNextInQueue = (track) => {
+    if (!track?.id) return;
+    setQueue([queueTrackOf(track), ...userQueueRef.current]);
+    pushToast(`Will play next: ${track.title}`, "success", 2500);
+    setTimeout(() => ensureStandbyRef.current?.(), 0);
+  };
+  const removeFromQueue = (idx) => setQueue(userQueueRef.current.filter((_, i) => i !== idx));
+  const clearQueue = () => setQueue([]);
+  // Starts the first queued song. Returns false when the queue is empty.
+  const playQueueHead = () => {
+    const q = userQueueRef.current;
+    if (!q.length) return false;
+    const [head, ...rest] = q;
+    setQueue(rest);
+    queueReturnRef.current = activeSource === "playlist" || queueReturnRef.current === "playlist" ? "playlist" : null;
+    prefetchedAutoplayRef.current = null;
+    autoplayHistoryRef.current.add(head.id);
+    if (head.id === currentTrack?.id) {
+      // same song again: the load effect keys off the id, so restart it directly
+      const a = audioRef.current;
+      if (a) { try { a.currentTime = 0; } catch { /* ignore */ } a.play().catch(() => {}); }
+      setIsPlaying(true);
+      return true;
+    }
+    setSearchTrack(head);
+    setActiveSource("search");
+    setIsPlaying(true);
+    return true;
+  };
+  const openSongMenu = (track, details = false) => { if (track?.id) setSongMenu({ track, details }); };
+  const handleDownloadTrack = (track) => {
+    if (!track?.id || downloadStates[track.id] !== undefined) return;
+    const set = (v) => setDownloadStates((m) => ({ ...m, [track.id]: v }));
+    set("busy");
+    pushToast(`Preparing download: ${track.title}`, "success", 2500);
+    downloadTrack(track, { onProgress: set })
+      .then((r) => pushToast(r?.openedInTab ? "Opened in a new tab — use your browser's save / download option there." : `Downloaded: ${track.title}`, "success", 4000))
+      .catch((err) => pushToast(err?.message || "Download failed", "error", 7000))
+      .finally(() => setDownloadStates((m) => { const n = { ...m }; delete n[track.id]; return n; }));
+  };
+
   const handleNext = () => {
+    if (playQueueHead()) { triggerHaptic(); return; }
     if (!playlist) return;
     triggerHaptic();
     setActiveSource("playlist");
@@ -2188,6 +2275,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     triggerHaptic();
 
     if (isPlaying) {
+      audioEngine.userPause(); // deliberate pause: the background auto-resume guard must leave it alone
       audio.pause();
       setIsPlaying(false); // also covers "paused while still loading" (no pause event fires then)
     } else if (currentTrack && (!audio.getAttribute("src") || audio.readyState === 0 && !audio.error && isTrackLoading)) {
@@ -2614,6 +2702,13 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   }, []);
 
   const playNextAutoplayTrack = () => {
+    if (playQueueHead()) return; // songs the listener queued always come first
+    if (queueReturnRef.current === "playlist" && playlist?.tracks?.length) {
+      queueReturnRef.current = null; // queued songs are done: carry on with the playlist
+      handleNext();
+      setIsPlaying(true);
+      return;
+    }
     const seed = currentTrack;
     if (!seed) {
       setIsPlaying(false);
@@ -2708,7 +2803,14 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   // almost no time after audio stops — waiting for a React render and a
   // network call is exactly where "next song never plays" came from.
   const getNextTrack = () => {
+    if (userQueueRef.current.length) return userQueueRef.current[0];
     if (activeSource === "search") {
+      if (queueReturnRef.current === "playlist" && playlist?.tracks?.length) {
+        const ni = shuffle && shuffleOrder.length
+          ? shuffleOrder[(shuffleOrder.indexOf(currentIndex) + 1) % shuffleOrder.length]
+          : (currentIndex + 1) % playlist.tracks.length;
+        return playlist.tracks[ni] || null;
+      }
       const pre = prefetchedAutoplayRef.current;
       return pre && pre.seedId === currentTrack?.id ? pre.track : null;
     }
@@ -2799,6 +2901,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
       setIsPlaying(false);
       return;
     }
+    audioEngine.keepPlayIntent(); // the queue continues by itself: an interrupted hand-over must still be resumed
     tryInstantAdvance();
     if (activeSource === "search") {
       playNextAutoplayTrack();
@@ -2834,7 +2937,10 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     if (document.hidden) return;
     if (audio.ended && autoplay && !repeatOne && !earlyAdvanceFiredRef.current) {
       handleTrackEnded();
+      return;
     }
+    // The OS / browser paused the song while we were away and nobody asked for it: carry on.
+    audioEngine.resumeIfInterrupted();
   };
   useEffect(() => {
     const run = () => resumeCheckRef.current?.();
@@ -2849,6 +2955,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   }, []);
 
   const selectPlaylistTrack = (idx) => {
+    queueReturnRef.current = null;
     setActiveSource("playlist");
     setIsPlaying(true);
 
@@ -2878,6 +2985,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
 
   const playSearchResult = (track) => {
     if (searchQuery.trim()) saveSearchQuery(searchQuery);
+    queueReturnRef.current = null;
     setSearchTrack(track);
     setActiveSource("search");
     setIsPlaying(true);
@@ -2889,6 +2997,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   // came from.
   const playStoredTrack = (track) => {
     if (!track) return;
+    queueReturnRef.current = null;
     setSearchTrack(track);
     setActiveSource("search");
     setIsPlaying(true);
@@ -2904,6 +3013,22 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   const derivedArtist = useMemo(() => deriveArtistFromResults(searchQuery, searchResults), [searchQuery, searchResults]);
   const shownArtists = artistMatches.length ? artistMatches : (derivedArtist ? [derivedArtist] : []);
   const [artistPage, setArtistPage] = useState(null);
+
+  // Dark fade behind the bottom dock while a page-like section (Recommended, Search, Artist) is open,
+  // so the dock's header text never fights with the cards/chips scrolling underneath it.
+  const dockRef = useRef(null);
+  const [scrimH, setScrimH] = useState(0);
+  const scrimWanted = !!currentTrack && !loading && !error && (mode === "recommended" || searchPageOpen || !!artistPage);
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!scrimWanted || !el) { setScrimH(0); return undefined; }
+    const measure = () => setScrimH(Math.max(0, Math.round(window.innerHeight - el.getBoundingClientRect().top + 72)));
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    window.addEventListener("resize", measure);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [scrimWanted]);
 
   const openArtistPage = (artist) => {
     if (!artist) return;
@@ -3120,6 +3245,15 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
           >
             <PlusIcon />
           </button>
+          <button
+            type="button"
+            className="sp-act"
+            aria-label={`More options for ${track.title}`}
+            title="More options"
+            onClick={() => openSongMenu(track)}
+          >
+            <KebabIcon />
+          </button>
         </div>
       </div>
     );
@@ -3131,6 +3265,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   // track replay it.
   useEffect(() => {
     if (!playRequest?.track?.id) return;
+    queueReturnRef.current = null;
     setSearchTrack(playRequest.track);
     setActiveSource("search");
     setIsPlaying(true);
@@ -3258,6 +3393,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     preAttachedIdRef.current = null;
     audioEngine.stopKeepAlive();
     const audio = audioRef.current;
+    audioEngine.userPause();
     if (audio) audio.pause();
     setIsPlaying(false);
     setSleepTimerEndAt(null);
@@ -3426,6 +3562,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     onPlayerApi?.({
       toggleLike: toggleLikeTrack,
       addToPlaylist: openAddToPlaylistPicker,
+      openSongMenu,                                 // Recommended cards: three-dot menu + song details
       openArtist: openArtistPage,                 // Recommended page: artist strip -> artist page
       selectPlaylist: (id) => setActivePlaylistId(id), // Recommended page: playlist cards (same as a sidebar tab click)
     });
@@ -3664,6 +3801,104 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     clearShareParam();
   };
 
+  // --- Import a playlist from a pasted link (YouTube Music / YouTube, JioSaavn) ---
+  // The server only READS the public playlist while importing and answers; nothing is stored
+  // there. The imported songs become a normal "Your playlists" entry in this browser's
+  // localStorage, so they use no server space (same as every other custom playlist).
+  const importLinkBusy = importLinkPhase !== "idle";
+
+  const openImportLinkModal = () => {
+    setImportLink("");
+    setImportLinkError("");
+    setImportLinkPhase("idle");
+    setShowImportLinkModal(true);
+  };
+
+  const closeImportLinkModal = () => {
+    importLinkAbortRef.current?.abort();
+    importLinkAbortRef.current = null;
+    setShowImportLinkModal(false);
+    setImportLinkPhase("idle");
+  };
+
+  // What gets written to localStorage for each imported song (same core fields as every saved track).
+  const toImportedTrack = (t) => ({
+    id: t.id,
+    title: String(t.title || "Untitled").slice(0, 200),
+    channel: t.channel || null,
+    ...(t.thumbnailUrl ? { thumbnailUrl: t.thumbnailUrl } : {}),
+    ...(t.duration ? { duration: t.duration } : {}),
+    ...(t.isMusic ? { isMusic: true } : {}),
+    ...(t.saavn ? { saavn: true } : {}),
+    ...(t.artists?.length ? { artists: t.artists } : {}),
+    ...(t.album ? { album: t.album } : {}),
+  });
+
+  const readApiJson = async (res) => {
+    let data = null;
+    try { data = await res.json(); } catch { /* not JSON (e.g. functions not running) */ }
+    if (!res.ok || !data) {
+      throw new Error(data?.error || "Import service se jawab nahi aaya. Thodi der baad dobara try karo.");
+    }
+    return data;
+  };
+
+  const handleImportFromLink = async (e) => {
+    e?.preventDefault();
+    const link = importLink.trim();
+    if (!link || importLinkBusy) return;
+
+    const ctrl = new AbortController();
+    importLinkAbortRef.current = ctrl;
+    setImportLinkError("");
+    setImportLinkPhase("fetching");
+
+    try {
+      const res = await fetch(`${API_BASE}/api/playlist-import?url=${encodeURIComponent(link)}`, { signal: ctrl.signal });
+      const data = await readApiJson(res);
+
+      const tracks = data.tracks || [];
+
+      // Playable ids only, no duplicates.
+      const seen = new Set();
+      const clean = tracks
+        .filter((t) => t && /^(?:saavn_[\w-]+|[\w-]{11})$/.test(t.id || "") && !seen.has(t.id) && seen.add(t.id))
+        .map(toImportedTrack);
+      if (!clean.length) {
+        throw new Error("Is playlist me koi song nahi mila.");
+      }
+
+      const label = String(data.title || "Imported playlist").slice(0, 60);
+      const created = {
+        id: `local:${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        label,
+        tracks: clean,
+        createdAt: Date.now(),
+        importedFrom: data.source,
+      };
+      const next = [...customPlaylists, created];
+      if (!persistLocalPlaylists(next)) {
+        throw new Error("Is device ki storage bhar gayi hai, playlist save nahi ho paayi. Koi purani playlist delete karke dobara try karo.");
+      }
+      setCustomPlaylists(next);
+      setActivePlaylistId(created.id);
+      importLinkAbortRef.current = null;
+      setImportLinkPhase("idle");
+      setShowImportLinkModal(false);
+      setImportLink("");
+      // Keep the drawer open: expand the song list that now sits right below the import
+      // button and scroll it into view, so there's no need to scroll back up to see the songs.
+      setShowQueue(true);
+      setTimeout(() => drawerQueueRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 350);
+
+      pushToast(`"${label}" import ho gayi — ${clean.length} songs isi device par save hain.`, "success", 5500);
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      setImportLinkError(err?.message || "Import nahi ho paaya.");
+      setImportLinkPhase("idle");
+    }
+  };
+
   const seekTo = (value) => {
     if (audioRef.current) audioRef.current.currentTime = value;
     setCurrentTime(value);
@@ -3729,6 +3964,11 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
                 </button>
               ))}
             </div>
+            {musicSource !== "saavn" && (
+              <p className="drawer-source-hint">
+                Phone lock ya app band karke gaana chalana ho to JioSaavn chuno. YouTube mode mein gaana YouTube ke player se chalta hai, jise phone background mein rok deta hai.
+              </p>
+            )}
           </div>
           {playlists.length > 0 && (
             <div className="drawer-section">
@@ -3742,7 +3982,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
                     className={`playlist-tab is-local ${p.id === activePlaylistId ? "is-active" : ""}`}
                     onClick={() => setActivePlaylistId(p.id)}
                   >
-                    <span>{p.label}</span>
+                    <span className="playlist-tab-label" title={p.label}>{clipName(p.label)}</span>
                     <span
                       className="playlist-tab-delete playlist-tab-share"
                       role="button"
@@ -3758,8 +3998,80 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
             </div>
           )}
 
+          <div className="drawer-section local-playlists-block">
+            <p className="drawer-section-label">Your playlists</p>
+            <div className="playlist-tabs local-playlists-tabs" role="tablist" aria-label="Your custom playlists">
+              {customPlaylists.map((p) => (
+                <button
+                  key={p.id}
+                  role="tab"
+                  aria-selected={p.id === activePlaylistId}
+                  className={`playlist-tab is-local ${p.id === activePlaylistId ? "is-active" : ""}`}
+                  onClick={() => setActivePlaylistId(p.id)}
+                >
+                  <DeviceIcon />
+                  <span className="playlist-tab-label" title={p.label}>{clipName(p.label)}</span>
+                  <span
+                    className="playlist-tab-delete playlist-tab-share"
+                    role="button"
+                    aria-label={`Share playlist ${p.label}`}
+                    title="Share this playlist (link)"
+                    onClick={(e) => handleSharePlaylist(p, e)}
+                  >
+                    <ShareIcon />
+                  </span>
+                  <span
+                    className="playlist-tab-delete"
+                    role="button"
+                    aria-label={`Delete playlist ${p.label}`}
+                    onClick={(e) => handleDeleteLocalPlaylist(p.id, e)}
+                  >
+                    <TrashIcon />
+                  </span>
+                </button>
+              ))}
+              <button className="playlist-tab playlist-tab--create" onClick={openCreatePlaylistModal}>
+                <PlusIcon />
+                <span>New playlist</span>
+              </button>
+              <button className="playlist-tab playlist-tab--create" onClick={openImportLinkModal}>
+                <LinkIcon />
+                <span>Import from link</span>
+              </button>
+            </div>
+            <p className="local-playlists-note">
+              <DeviceIcon /> Ye custom playlists sirf isi device/browser par locally save hoti hain, server par nahi — cache ya browser data clear karne par ye gayab ho jayengi.
+            </p>
+
+            <div className="local-playlists-backup-actions">
+              <button
+                type="button"
+                className="playlist-modal-btn playlist-modal-btn--ghost local-playlists-backup-btn"
+                onClick={handleExportLocalPlaylists}
+                title="Download all your on-device playlists as a JSON backup file"
+              >
+                <SaveIcon /> Download backup
+              </button>
+              <button
+                type="button"
+                className="playlist-modal-btn playlist-modal-btn--ghost local-playlists-backup-btn"
+                onClick={triggerImportLocalPlaylists}
+                title="Restore playlists from a previously downloaded backup file"
+              >
+                <UploadIcon /> Upload backup
+              </button>
+              <input
+                ref={importFileInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportLocalPlaylistsFile}
+                style={{ display: "none" }}
+              />
+            </div>
+          </div>
+
           {playlist && (
-            <div className="drawer-section queue-drawer-section">
+            <div className="drawer-section queue-drawer-section" ref={drawerQueueRef}>
               <button
                 type="button"
                 className="queue-toggle drawer-queue-toggle"
@@ -3786,6 +4098,15 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
                       </span>
                       <span className="queue-item-title line-clamp-2">{track.title}</span>
                       <span className="queue-item-actions">
+                        <span
+                          className="queue-item-action"
+                          role="button"
+                          aria-label={`More options for ${track.title}`}
+                          title="More options"
+                          onClick={(e) => { e.stopPropagation(); openSongMenu(track); }}
+                        >
+                          <KebabIcon />
+                        </span>
                         <span
                           className="queue-item-action"
                           role="button"
@@ -3830,6 +4151,30 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
             </div>
           )}
 
+          {userQueue.length > 0 && (
+            <div className="drawer-section queue-drawer-section">
+              <div className="queue-toggle drawer-queue-toggle" style={{ cursor: "default" }}>
+                <span className="drawer-section-label queue-drawer-label">
+                  <Icon name="listMusic" /> Up next &middot; {userQueue.length}
+                </span>
+                <button type="button" className="queue-clear-btn" onClick={clearQueue} aria-label="Clear the Up next queue" title="Remove all songs from Up next">
+                  <TrashIcon /> <span>Clear</span>
+                </button>
+              </div>
+              <div className="queue-list drawer-queue-list custom-scrollbar is-open">
+                {userQueue.map((track, idx) => (
+                  <div key={`${track.id}-${idx}`} className="queue-item" onClick={() => { const rest = userQueueRef.current.filter((_, i) => i !== idx); setQueue([track, ...rest]); playQueueHead(); }}>
+                    <span className="queue-item-index">{idx + 1}</span>
+                    <span className="queue-item-title line-clamp-2">{track.title}</span>
+                    <span className="queue-item-action" role="button" aria-label={`Remove ${track.title} from the queue`} title="Remove from queue" onClick={(e) => { e.stopPropagation(); removeFromQueue(idx); }}>
+                      <TrashIcon />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="drawer-section queue-drawer-section">
             <button
               type="button"
@@ -3852,6 +4197,15 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
                     <HeartIcon filled />
                   </span>
                   <span className="queue-item-title line-clamp-2">{track.title}</span>
+                  <span
+                    className="queue-item-action"
+                    role="button"
+                    aria-label={`More options for ${track.title}`}
+                    title="More options"
+                    onClick={(e) => { e.stopPropagation(); openSongMenu(track); }}
+                  >
+                    <KebabIcon />
+                  </span>
                   <span
                     className="queue-item-action"
                     role="button"
@@ -3889,6 +4243,15 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
                 <div key={`${track.id}-${idx}`} className="queue-item" onClick={() => playStoredTrack(track)}>
                   <span className="queue-item-index">{idx + 1}</span>
                   <span className="queue-item-title line-clamp-2">{track.title}</span>
+                  <span
+                    className="queue-item-action"
+                    role="button"
+                    aria-label={`More options for ${track.title}`}
+                    title="More options"
+                    onClick={(e) => { e.stopPropagation(); openSongMenu(track); }}
+                  >
+                    <KebabIcon />
+                  </span>
                   <span
                     className="queue-item-action"
                     role="button"
@@ -3935,74 +4298,6 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
               )}
             </div>
           )}
-
-          <div className="drawer-section local-playlists-block">
-            <p className="drawer-section-label">Your playlists</p>
-            <div className="playlist-tabs local-playlists-tabs" role="tablist" aria-label="Your custom playlists">
-              {customPlaylists.map((p) => (
-                <button
-                  key={p.id}
-                  role="tab"
-                  aria-selected={p.id === activePlaylistId}
-                  className={`playlist-tab is-local ${p.id === activePlaylistId ? "is-active" : ""}`}
-                  onClick={() => setActivePlaylistId(p.id)}
-                >
-                  <DeviceIcon />
-                  <span>{p.label}</span>
-                  <span
-                    className="playlist-tab-delete playlist-tab-share"
-                    role="button"
-                    aria-label={`Share playlist ${p.label}`}
-                    title="Share this playlist (link)"
-                    onClick={(e) => handleSharePlaylist(p, e)}
-                  >
-                    <ShareIcon />
-                  </span>
-                  <span
-                    className="playlist-tab-delete"
-                    role="button"
-                    aria-label={`Delete playlist ${p.label}`}
-                    onClick={(e) => handleDeleteLocalPlaylist(p.id, e)}
-                  >
-                    <TrashIcon />
-                  </span>
-                </button>
-              ))}
-              <button className="playlist-tab playlist-tab--create" onClick={openCreatePlaylistModal}>
-                <PlusIcon />
-                <span>New playlist</span>
-              </button>
-            </div>
-            <p className="local-playlists-note">
-              <DeviceIcon /> Ye custom playlists sirf isi device/browser par locally save hoti hain, server par nahi — cache ya browser data clear karne par ye gayab ho jayengi.
-            </p>
-
-            <div className="local-playlists-backup-actions">
-              <button
-                type="button"
-                className="playlist-modal-btn playlist-modal-btn--ghost local-playlists-backup-btn"
-                onClick={handleExportLocalPlaylists}
-                title="Download all your on-device playlists as a JSON backup file"
-              >
-                <SaveIcon /> Download backup
-              </button>
-              <button
-                type="button"
-                className="playlist-modal-btn playlist-modal-btn--ghost local-playlists-backup-btn"
-                onClick={triggerImportLocalPlaylists}
-                title="Restore playlists from a previously downloaded backup file"
-              >
-                <UploadIcon /> Upload backup
-              </button>
-              <input
-                ref={importFileInputRef}
-                type="file"
-                accept="application/json,.json"
-                onChange={handleImportLocalPlaylistsFile}
-                style={{ display: "none" }}
-              />
-            </div>
-          </div>
 
           <AppDownloads />
         </div>
@@ -4203,7 +4498,8 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
           queue simply renders first in this wrapper so it expands
           upward, above the compact bar, instead of pushing the bar
           off-screen. */}
-      <div className="player-dock">
+      {scrimH > 0 && <div className="dock-scrim" style={{ height: scrimH }} aria-hidden="true" />}
+      <div className="player-dock" ref={dockRef}>
         {!isOnline && (
           <div className="offline-banner" role="status">
             <OfflineIcon />
@@ -4229,16 +4525,18 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
         {!loading && !error && currentTrack && (
           <>
             <div className="now-playing-head">
-            <div>
+            <div className="now-playing-head-main">
               <span className="eyebrow">
                 <EqualizerIcon active={isPlaying} />
                 {activeSource === "search" ? "Playing from search" : "Now Playing"}
               </span>
               <h2 className="playlist-title">
                 <Icon name="mic2" />{" "}
-                {activeSource === "search" ? "Custom pick" : playlist?.playlistTitle}
+                <span className="playlist-title-text" title={activeSource === "search" ? "Custom pick" : playlist?.playlistTitle}>
+                  {activeSource === "search" ? "Custom pick" : clipName(playlist?.playlistTitle)}
+                </span>
               </h2>
-              <div className="src-row"><SourceSwitch /></div>
+              <div className="src-row src-row--head"><SourceSwitch className="src-switch--compact" /></div>
             </div>
             <div className="now-playing-head-actions">
               <button
@@ -4267,6 +4565,15 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
                 onClick={() => setShowFullView(true)}
               >
                 <ExpandIcon />
+              </button>
+              <button
+                type="button"
+                className="add-to-playlist-btn add-to-playlist-btn--header song-more-btn"
+                aria-label={`More options for ${currentTrack.title}`}
+                title="More options"
+                onClick={() => openSongMenu(currentTrack)}
+              >
+                <KebabIcon />
               </button>
               <button
                 type="button"
@@ -4301,21 +4608,6 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
                   )}
                 </button>
               </div>
-
-              <div className="volume-vertical">
-                <input
-                  type="range"
-                  className="volume-bar volume-bar--vertical"
-                  min="0"
-                  max="1"
-                  step="0.01"
-                  value={volume}
-                  onChange={handleVolumeChange}
-                  aria-label="Volume"
-                  aria-orientation="vertical"
-                />
-                <VolumeIcon />
-              </div>
             </div>
 
             <div className="track-info">
@@ -4330,7 +4622,30 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
                     Loading&hellip;
                   </span>
                 )}
+                <button
+                  type="button"
+                  className="sm-trigger sm-trigger--sm sm-trigger--bare"
+                  style={{ marginLeft: 6, verticalAlign: "middle" }}
+                  aria-label="Song details"
+                  title="Song details"
+                  onClick={() => openSongMenu(currentTrack, true)}
+                >
+                  <InfoIcon />
+                </button>
               </p>
+                <div className="volume-vertical">
+                  <VolumeIcon />
+                  <input
+                    type="range"
+                    className="volume-bar volume-bar--vertical"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    value={volume}
+                    onChange={handleVolumeChange}
+                    aria-label="Volume"
+                  />
+                </div>
             </div>
 
             {/* Audio lives in src/lib/audioEngine.js: two persistent <audio> elements (primary + standby). */}
@@ -4442,6 +4757,54 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
               </button>
               <button type="submit" className="playlist-modal-btn playlist-modal-btn--primary" disabled={!newPlaylistName.trim()}>
                 Create
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showImportLinkModal && (
+        <div className="playlist-modal-overlay" onMouseDown={() => { if (!importLinkBusy) closeImportLinkModal(); }}>
+          <form
+            className="playlist-modal import-link-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Import playlist from a link"
+            onMouseDown={(e) => e.stopPropagation()}
+            onSubmit={handleImportFromLink}
+          >
+            <h3 className="playlist-modal-title">Import playlist</h3>
+            <p className="playlist-modal-sub">
+              <LinkIcon /> YouTube Music / YouTube ya JioSaavn ki public playlist ka link paste karo.
+            </p>
+            <input
+              type="url"
+              inputMode="url"
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              className="playlist-modal-input"
+              placeholder="https://music.youtube.com/playlist?list=…"
+              value={importLink}
+              onChange={(e) => { setImportLink(e.target.value); if (importLinkError) setImportLinkError(""); }}
+              disabled={importLinkBusy}
+            />
+
+            {importLinkPhase === "fetching" && (
+              <p className="import-link-status" role="status">Playlist padh raha hoon…</p>
+            )}
+            {importLinkError && <p className="import-link-error" role="alert">{importLinkError}</p>}
+
+            <p className="import-link-note">
+              <DeviceIcon /> Import ki hui playlist sirf isi device ke browser storage (localStorage) me save hogi — is music app ke server par koi space use nahi hota. Server sirf import ke waqt link padhta hai, kuch store nahi karta. Browser data clear karne par ya dusre device par ye nahi milegi (Download backup se bacha sakte ho).
+            </p>
+
+            <div className="playlist-modal-actions">
+              <button type="button" className="playlist-modal-btn playlist-modal-btn--ghost" onClick={closeImportLinkModal}>
+                {importLinkBusy ? "Stop" : "Cancel"}
+              </button>
+              <button type="submit" className="playlist-modal-btn playlist-modal-btn--primary" disabled={!importLink.trim() || importLinkBusy}>
+                {importLinkBusy ? "Importing…" : "Import"}
               </button>
             </div>
           </form>
@@ -4603,7 +4966,24 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
           onToggleLike={() => toggleLikeTrack(currentTrack)}
           onOpenSynced={() => setShowSyncLyrics(true)}
           onOpenLyrics={() => setShowLyrics(true)}
+          onOpenMenu={() => openSongMenu(currentTrack)}
+          onOpenInfo={() => openSongMenu(currentTrack, true)}
           icons={{ PlayIcon, PauseIcon, PrevIcon, NextIcon, ShuffleIcon, AutoplayIcon, RepeatOneIcon, HeartIcon, MicIcon, SyncIcon, LoadingSpinnerIcon, VolumeIcon }}
+        />
+      )}
+
+      {songMenu && (
+        <SongMenu
+          track={songMenu.track}
+          initialDetails={songMenu.details}
+          queueCount={userQueue.length}
+          downloadState={downloadStates[songMenu.track.id] ?? null}
+          onClose={() => setSongMenu(null)}
+          onAddToQueue={addToQueue}
+          onPlayNext={playNextInQueue}
+          onAddToPlaylist={showFullView ? undefined : openAddToPlaylistPicker}
+          onDownload={handleDownloadTrack}
+          onToast={pushToast}
         />
       )}
 

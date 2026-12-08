@@ -329,7 +329,7 @@ function BgFrame({ src, incoming }) {
 }
 
 const saavnExtras = (t) => (String(t?.id || '').startsWith('saavn_')
-  ? { thumbnailUrl: t.thumbnailUrl || null, isMusic: true, saavn: true, artists: t.artists, album: t.album || null }
+  ? { thumbnailUrl: t.thumbnailUrl || null, isMusic: true, saavn: true, artists: t.artists, album: t.album || null, permaUrl: t.permaUrl || null }
   : {});
 
 function App() {
@@ -370,6 +370,11 @@ function App() {
   const recoToTrack = (it) => ({ id: it.id, title: it.title, channel: it.channel || it.subtitle || null, duration: it.durationSeconds, ...saavnExtras(it) });
   const toggleRecoLike = useCallback((it) => playerApiRef.current?.toggleLike(recoToTrack(it)), []);
   const addRecoToPlaylist = useCallback((it) => playerApiRef.current?.addToPlaylist(recoToTrack(it)), []);
+  // Three-dot menu (add to queue / play next / details / download ...) — same card the search results open.
+  const openRecoMenu = useCallback((it) => playerApiRef.current?.openSongMenu?.({
+    id: it.id, title: it.title, channel: it.channel || it.subtitle || null, duration: it.durationSeconds,
+    thumbnailUrl: it.thumbnailUrl || null, ...saavnExtras(it),
+  }), []);
   const [currentTrackId, setCurrentTrackId] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [bgIndex, setBgIndex] = useState(() => {
@@ -602,6 +607,11 @@ function App() {
         </div>
       </header>
 
+      {/* Phones/tablets: compact translucent Default / Recommended switch, right above the search bar */}
+      <div className="mobile-mode-row">
+        <ModeSegment mode={mode} onChange={setMode} />
+      </div>
+
       <main className="stage">
         <Player
           onTrackChange={handleTrackChange}
@@ -622,6 +632,7 @@ function App() {
               likedIds={likedIds}
               onToggleLike={toggleRecoLike}
               onAddToPlaylist={addRecoToPlaylist}
+              onOpenMenu={openRecoMenu}
               onSelect={playRecommended}
               onWarm={(t) => warmStream(t.id)}
               onOpenArtist={(a) => playerApiRef.current?.openArtist?.(a)}

@@ -363,3 +363,18 @@ never inside proxy tokens. yt-dlp (frontend `streamClient.js`) now only runs aft
   music Songs first, then a "From YouTube" section with the usual video results.
 - **Artist page chips** — `Songs` (music only, no videos) and `From YouTube` (video results).
   `/api/artist-songs?source=music|youtube`.
+
+---
+
+## Playlist importer
+
+Drawer -> **Your playlists** -> **Import from link**. Paste a public playlist link:
+
+| Source | Example link |
+|---|---|
+| YouTube / YouTube Music | `https://music.youtube.com/playlist?list=...` or any YouTube link that has `list=...` |
+| JioSaavn | `https://www.jiosaavn.com/featured/<name>/<token>` |
+
+* Endpoint: `netlify/functions/playlist-import.mjs` (`GET ?url=`). It only **reads** the public playlist; **nothing is stored on the server**.
+* The result is saved as a normal on-device playlist in the browser's `localStorage`.
+* Max 500 songs per import. Private playlists cannot be read. Spotify links are not supported (Spotify audio cannot be streamed).

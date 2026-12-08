@@ -540,3 +540,10 @@
 /* thin gold scrollbars + selection colour for the whole app */
 ::selection { background: rgba(226, 171, 63, 0.35); color: var(--cream, #f4e8d8); }
 @media (prefers-reduced-motion: reduce) { .reco-embed .reco-section { animation: none; } .reco-top-btn { transition: none; } }
+
+/* three-dot button on Recommended cards (3 buttons now: keep them compact on small cards) */
+.rc-act--more { font-size: 15px; }
+@media (max-width: 520px) {
+  .rc-actions { top: 16px; right: 16px; gap: 4px; }
+  .rc-act { width: 28px; height: 28px; }
+}

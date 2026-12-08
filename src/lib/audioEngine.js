@@ -49,6 +49,121 @@ const listeners = new Set();
 
 const KEEP_MAX_MS = 45000; // safety: never leave the silent loop running forever
 
+// ---- "keep playing" guard (background / lock-screen / tab-switch fix) ------------------------
+// The OS, the browser or the YouTube iframe sometimes PAUSES the song by itself when the tab is
+// hidden, the screen locks or another app takes focus. Nobody pressed pause, so the song must
+// carry on. We track two things:
+//   intent     : the listener wants sound right now (an active element started playing)
+//   userPaused : the listener (or the sleep timer / lock-screen button) paused on purpose
+// A pause that happens while intent && !userPaused is treated as an interruption and is undone
+// immediately, again when the app becomes visible / focused, and by a slow watchdog.
+let intent = false;
+let userPaused = false;
+let needsGesture = false;     // play() was refused by the browser: wait for the next foreground event
+let resumeStamps = [];        // rate limiter so a real, persistent pause can never cause a play/pause loop
+let ytHold = false;           // silent loop kept running while the YouTube player is the audio source
+let holdIdleTimer = null;
+let guardInstalled = false;
+
+const canTryResume = () => {
+  const now = Date.now();
+  resumeStamps = resumeStamps.filter((t) => now - t < 8000);
+  if (resumeStamps.length >= 4) return false;
+  resumeStamps.push(now);
+  return true;
+};
+
+function tryResume(reason) {
+  if (!intent || userPaused || !els) return false;
+  const a = (ytActive && yt) ? yt.proxy : els.list[activeIdx];
+  if (!a || a.ended || a.error) return false;
+  if (!a.paused) return false;
+  if (!a.getAttribute("src")) return false;           // nothing loaded: nothing to resume
+  if (reason === "tick" && needsGesture) return false;
+  if (reason !== "visible" && !canTryResume()) return false;
+  try {
+    const p = a.play();
+    if (p && p.then) {
+      p.then(() => { needsGesture = false; }, (err) => {
+        if (err && err.name === "NotAllowedError") needsGesture = true;
+      });
+    }
+  } catch { /* ignore */ }
+  return true;
+}
+
+// Bookkeeping for every event of the ACTIVE element (normal <audio> or the YouTube proxy).
+function trackEvent(type, el, isActive) {
+  if (!isActive) return;
+  switch (type) {
+    case "play":
+    case "playing":
+      intent = true;
+      userPaused = false;
+      needsGesture = false;
+      if (ytActive) startYtHold(); else if (ytHold) stopYtHold();
+      break;
+    case "pause":
+      if (el && el.ended) break;
+      if (intent && !userPaused) tryResume("event");
+      break;
+    case "ended":
+      intent = false;
+      if (ytHold) {
+        // keep the page audibly alive across a YouTube->YouTube hand-over, but not forever
+        clearTimeout(holdIdleTimer);
+        holdIdleTimer = setTimeout(() => { if (!intent) stopYtHold(); }, 25000);
+      }
+      break;
+    default:
+  }
+}
+
+function startYtHold() {
+  if (!els) return;
+  ytHold = true;
+  clearTimeout(holdIdleTimer);
+  const k = els.keep;
+  try {
+    if (k.src !== silentUri) k.src = silentUri;
+    k.loop = true;
+    if (k.paused) { const p = k.play(); if (p && p.catch) p.catch(() => {}); }
+  } catch { /* ignore */ }
+  clearTimeout(keepTimer);
+  keepTimer = null; // no 45 s cap while the YouTube player is the only sound source
+}
+
+function stopYtHold() {
+  ytHold = false;
+  clearTimeout(holdIdleTimer);
+  holdIdleTimer = null;
+  clearTimeout(keepTimer);
+  keepTimer = null;
+  if (!els) return;
+  try { els.keep.pause(); els.keep.currentTime = 0; } catch { /* ignore */ }
+}
+
+function installGuard() {
+  if (guardInstalled || typeof document === "undefined") return;
+  guardInstalled = true;
+  const wake = () => {
+    if (document.visibilityState === "hidden") return;
+    tryResume("visible");
+    setTimeout(() => tryResume("visible"), 600); // some browsers need a moment after unlock
+  };
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("pageshow", wake);
+  window.addEventListener("focus", wake);
+  document.addEventListener("resume", wake); // Page Lifecycle API (frozen tab thawed)
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    // right after the tab / screen goes away some players pause themselves: undo it
+    setTimeout(() => tryResume("event"), 350);
+    setTimeout(() => tryResume("event"), 1500);
+  });
+  setInterval(() => tryResume("tick"), 2500); // slow watchdog (the silent loop keeps timers alive when locked)
+}
+
 function build() {
   if (els || typeof document === "undefined") return;
   const host = document.createElement("div");
@@ -75,6 +190,7 @@ function build() {
     EVENTS.forEach((type) => {
       el.addEventListener(type, (e) => {
         const isActive = !ytActive && e.target === els.list[activeIdx];
+        trackEvent(type, e.target, isActive);
         listeners.forEach((fn) => {
           try { fn(type, e, isActive); } catch (err) { console.warn("audioEngine listener error:", err); }
         });
@@ -82,6 +198,7 @@ function build() {
     });
   });
   els = { list, fade, keep };
+  installGuard();
 }
 
 const ready = () => { build(); return !!els; };
@@ -99,6 +216,7 @@ export const audioEngine = {
       yt = createYtAudio((type) => {
         if (!ytActive) return;
         const ev = { type, target: yt.proxy };
+        trackEvent(type, yt.proxy, true);
         listeners.forEach((fn) => { try { fn(type, ev, true); } catch (err) { console.warn("audioEngine listener error:", err); } });
       });
     }
@@ -121,6 +239,16 @@ export const audioEngine = {
     ytActive = false;
     try { yt && yt.stop(); } catch { /* ignore */ }
   },
+  /** The listener (or sleep timer / lock-screen button) pauses ON PURPOSE: do not auto-resume. */
+  userPause() {
+    userPaused = true;
+    intent = false;
+    if (ytHold) stopYtHold();
+  },
+  /** The queue is about to continue by itself (autoplay): keep the "should be playing" flag. */
+  keepPlayIntent() { intent = true; userPaused = false; },
+  /** Try to undo an interruption right now (used when the app returns to the foreground). */
+  resumeIfInterrupted() { return tryResume("visible"); },
   getStandby() { ready(); return els?.list[1 - activeIdx] || null; },
   getFade() { ready(); return els?.fade || null; },
 
@@ -197,9 +325,10 @@ export const audioEngine = {
       if (p && p.catch) p.catch(() => {});
     } catch { /* ignore */ }
     clearTimeout(keepTimer);
-    keepTimer = setTimeout(() => this.stopKeepAlive(), KEEP_MAX_MS);
+    keepTimer = ytHold ? null : setTimeout(() => this.stopKeepAlive(), KEEP_MAX_MS);
   },
   stopKeepAlive() {
+    if (ytHold) return; // the YouTube player is the sound source: the silent loop must keep running
     clearTimeout(keepTimer);
     keepTimer = null;
     if (!els) return;

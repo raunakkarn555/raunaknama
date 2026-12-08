@@ -32,6 +32,15 @@ const NEW_FEATURES = [
   { icon: 'heart', title: 'Moods', text: 'Pick All, Romantic, Party, Sad, Retro 90s or Workout to get shelves only for that mood.' },
   { icon: 'moon', title: 'Back to top', text: 'On a long Recommended page a gold arrow button appears at the bottom-right. One tap takes you back up to the player.' },
   { icon: 'play', title: 'Fast start', text: 'If a song cannot be streamed fully, the app switches to the YouTube player by itself so it still plays the whole song.' },
+  { icon: 'music', title: 'Music source: YouTube / JioSaavn', text: 'Choose where songs come from. The switch is in the menu (\"Music source\"), on the search page, above the player and on the Recommended page. Searches and autoplay follow the source you pick. Choose JioSaavn if you want the music to keep playing when the phone locks or the app goes to the background; YouTube mode plays through the YouTube player, which phones often pause in the background. The Full view shows which source is active.' },
+  { icon: 'listMusic', title: 'Import playlist from link', text: 'Menu > Your playlists > \"Import from link\". Paste the link of a public YouTube Music / YouTube or JioSaavn playlist and tap Import. All its songs become a normal playlist of yours and open in the queue right away. It is saved only on this device (use Download backup to keep it safe).' },
+  { icon: 'menu', title: 'Song options (three dots)', text: 'Tap the three-dot button on a song card or on a song in the queue / playlist. You get Add to queue, Play next, Save to playlist, Download song, Open original song and Copy song link. The info button shows song details: title, artist, album, duration, source, media ID and link, each with a copy button.' },
+  { icon: 'listMusic', title: 'Up next queue', text: 'Songs you add with \"Add to queue\" or \"Play next\" wait in the Up next list in the menu. They play before anything else. Tap a song to play it now, use the remove button to take one out, or Clear to empty the list.' },
+  { icon: 'download', title: 'Download song', text: 'Choose \"Download song\" in the three-dot menu. A progress percentage is shown while it prepares. On some browsers the file opens in a new tab instead; use the browser\'s save / download option there.' },
+  { icon: 'mic', title: 'Lyrics script', text: 'In Lyrics, Full view and Synced lyrics, use the script switch to read the lyrics in Original, Roman, \u0926\u0947\u0935\u0928\u093e\u0917\u0930\u0940 or \u0627\u0631\u062f\u0648. Your choice is remembered.' },
+  { icon: 'search', title: 'Voice search & recent searches', text: 'Tap the mic button next to the search bar and say a song or artist name (where your browser supports it). Searches you make are kept as \"Recent searches\" on the search page; tap one to search again, or use Clear all.' },
+  { icon: 'headphones', title: 'Smooth crossfade', text: 'When one song ends and the next begins, the two blend together for a moment instead of a hard cut. (Not in YouTube player mode, where each song simply plays to the end.)' },
+  { icon: 'download', title: 'Install the app', text: 'At the bottom of the menu you will find \"Install as app\" (on iPhone: Share > Add to Home Screen) plus Android (.apk) and Windows (.exe) downloads, with simple steps. The app then opens full screen like a normal app.' },
 ];
 
 // Good to know (shown at the bottom of the "New" tab).
@@ -39,6 +48,8 @@ const GOOD_TO_KNOW = [
   'The YouTube player mode needs the screen to stay on: on some phones the music can pause when the screen locks. Keep the app open, or use the normal mode.',
   'Artist photos come from the web. If one does not load, you see the initials instead; tapping still works.',
   'Recently played songs are kept on your device for a short while only and clear themselves automatically.',
+  'Switching the Music source (YouTube / JioSaavn) changes where new searches and autoplay pull songs from.',
+  'Imported playlists, your own playlists and liked songs live only in this browser. Use Download backup before you clear browser data or change device.',
 ];
 
 const MOBILE_TIPS = [
@@ -58,12 +69,19 @@ const MOBILE_TIPS = [
   { icon: 'sparkles', title: 'Full view page', text: 'Tap the expand button on the player for a full page with the big cover, ring, buttons and lyrics. Swipe down from the top (or tap Back / X) to close.' },
   { icon: 'radio', title: 'Mode switch', text: 'Open the menu: the Mode switch is at the top. Choose Default or Recommended any time.' },
   { icon: 'mic2', title: 'Artists & playlists', text: 'On the Recommended page, swipe the Artists row sideways and tap a playlist shelf to load it.' },
+  { icon: 'music', title: 'YouTube / JioSaavn', text: 'Open the menu and pick a Music source. JioSaavn keeps playing with the screen locked; YouTube mode may pause when the phone locks.' },
+  { icon: 'menu', title: 'Three-dot menu', text: 'Tap the three dots on a song for Add to queue, Play next, Save to playlist, Download and Copy link. Tap the info button there for song details.' },
+  { icon: 'listMusic', title: 'Import a playlist', text: 'Menu > Import from link, then paste a public YouTube / YouTube Music / JioSaavn playlist link.' },
+  { icon: 'mic', title: 'Voice search', text: 'Tap the mic next to the search bar and speak a song or artist name. Recent searches show up on the search page.' },
+  { icon: 'download', title: 'Install as app', text: 'Use \"Install as app\" at the bottom of the menu (iPhone: Share > Add to Home Screen) or download the Android app from the same place.' },
 ];
 
 const PLAYLIST_STEPS = [
   { title: 'Menu kholo', text: 'Top bar me menu button dabao. Side drawer khulega jisme "Your playlists" section hota hai.' },
   { title: 'New playlist banao', text: 'Drawer me "+ New playlist" dabao, naam likho aur "Create" dabao. Playlist ban gayi.' },
   { title: 'Gaana add karo', text: 'Kisi bhi gaane ke card par + (save) button dabao, ya player ke paas wala save button. List me se playlist chuno, ya wahin se "New playlist" bana lo.' },
+  { title: 'YouTube / JioSaavn se playlist import karo', text: 'Menu me \"Your playlists\" ke section me \"Import from link\" dabao. YouTube Music / YouTube ya JioSaavn ki public playlist ka link paste karo aur \"Import\" dabao. Playlist ke saare gaane tumhari nayi playlist me aa jayenge aur wo turant queue me khul jayegi. Playlist public honi chahiye. Import ke waqt server sirf link padhta hai, kuch store nahi karta: playlist isi device me save hoti hai.' },
+  { title: 'Up next queue', text: 'Gaane ke three-dot (⋮) menu me \"Add to queue\" ya \"Play next\" dabao. Ye gaane Up next list me jama hote hain aur baaki sab se pehle bajte hain. Menu me list se gaana hatao ya \"Clear\" dabao.' },
   { title: 'Chalao', text: 'Menu me "Your playlists" me playlist ka naam dabao. Uske saare gaane queue me khul jayenge, kisi par bhi tap karke play karo.' },
   { title: 'Gaana hatao / playlist delete karo', text: 'Playlist khuli ho to gaane ke saamne dustbin icon se gaana hat jata hai. Playlist ke naam ke saamne wale delete button se poori playlist hat jati hai.' },
   { title: 'Playlist share karo', text: 'Menu me playlist ke naam ke saamne share icon dabao. Ek link copy ho jayega (phone par share sheet khulti hai). Dost wo link kholega to "Save to my playlists" ka option aayega aur playlist uski device me save ho jayegi. "Radio playlists" ke naam ke saamne bhi wahi share icon hai: uska link kholte hi seedha wahi radio playlist khul jati hai.' },
@@ -202,7 +220,7 @@ function GuideButton() {
                     ))}
                   </ul>
                   <p className="guide-intro guide-intro--small">
-                    Tip: in lyrics, "Synced view" opens full-screen karaoke lyrics (Esc to close). Menu shows "Your week" stats.<br />Tip: hover over any song card to see the heart (like) and + (add to playlist) buttons.
+                    Tip: in lyrics, "Synced view" opens full-screen karaoke lyrics (Esc to close). Menu shows "Your week" stats.<br />Tip: hover over any song card to see the heart (like) and + (add to playlist) buttons, plus the three-dot menu (Add to queue, Play next, Download, Copy link).<br />Tip: switch Music source (YouTube / JioSaavn) from the menu or the search page, and use \"Import from link\" in the menu to bring in a public playlist.
                   </p>
                 </>
               ) : tab === 'playlists' ? (

@@ -3,6 +3,7 @@ import "./Dashboard.css";
 import SourceSwitch from "./SourceBadge";
 import { useMusicSource } from "../lib/musicSource";
 import Icon from "./Icon";
+import { KebabIcon } from "./SongMenu";
 import { whenPlaybackIdle } from "../streamClient";
 
 const STREAM_ENDPOINT = "/api/stream";
@@ -801,7 +802,7 @@ const RecoPlusIcon = () => (
   </svg>
 );
 
-function RecoCard({ item, isCurrent, playing, liked = false, onSelect, onWarm, onCancelWarm, onToggleLike, onAddToPlaylist }) {
+function RecoCard({ item, isCurrent, playing, liked = false, onSelect, onWarm, onCancelWarm, onToggleLike, onAddToPlaylist, onOpenMenu }) {
   // Whole card is the click target.
   return (
     <li
@@ -827,7 +828,7 @@ function RecoCard({ item, isCurrent, playing, liked = false, onSelect, onWarm, o
         <span className="rc-title" title={item.title}>{item.title}</span>
         <span className="rc-artist" title={item.subtitle}>{item.subtitle}</span>
       </button>
-      {(onToggleLike || onAddToPlaylist) && (
+      {(onToggleLike || onAddToPlaylist || onOpenMenu) && (
         <div className="rc-actions">
           {onToggleLike && (
             <button
@@ -848,6 +849,17 @@ function RecoCard({ item, isCurrent, playing, liked = false, onSelect, onWarm, o
               onClick={() => onAddToPlaylist(item)}
             >
               <RecoPlusIcon />
+            </button>
+          )}
+          {onOpenMenu && (
+            <button
+              type="button"
+              className="rc-act rc-act--more"
+              aria-label={`More options for ${item.title}`}
+              title="More options & song details"
+              onClick={() => onOpenMenu(item)}
+            >
+              <KebabIcon />
             </button>
           )}
         </div>
@@ -1029,7 +1041,7 @@ function ModePills({ mode, onChange }) {
 }
 
 /** Host-agnostic grid: the host decides how a picked track is played. */
-export function RecommendedGrid({ currentId, playing = false, likedIds, onSelect, onWarm, onCancelWarm, onToggleLike, onAddToPlaylist, onOpenArtist, playlists, activePlaylistId, onSelectPlaylist, mode, onModeChange }) {
+export function RecommendedGrid({ currentId, playing = false, likedIds, onSelect, onWarm, onCancelWarm, onToggleLike, onAddToPlaylist, onOpenMenu, onOpenArtist, playlists, activePlaylistId, onSelectPlaylist, mode, onModeChange }) {
   const [mood, setMood] = useState("all");
   const musicSource = useMusicSource();
   const { sections, status, loadMore, retry } = usePipedFeed(mood, musicSource);
@@ -1122,6 +1134,7 @@ export function RecommendedGrid({ currentId, playing = false, likedIds, onSelect
                 onCancelWarm={onCancelWarm}
                 onToggleLike={onToggleLike}
                 onAddToPlaylist={onAddToPlaylist}
+                onOpenMenu={onOpenMenu}
               />
             ))}
           </ul>

@@ -75,6 +75,7 @@ function mapJio(r) {
     thumbnailUrl: bigImage(r.image),
     isMusic: true,
     saavn: true,
+    permaUrl: r.perma_url || null,
     _enc: info.encrypted_media_url || null,
   };
 }
@@ -115,6 +116,7 @@ async function apiSearch(q) {
           id: `saavn_${r.id}`, title: decode(r.name), channel: artists.join(", "), artists,
           album: decode(r.album?.name || "") || null, duration: Number(r.duration) || null,
           thumbnailUrl: (r.image || []).slice(-1)[0]?.url || null, isMusic: true, saavn: true,
+          permaUrl: r.url || null,
           _url: bestDl(r.downloadUrl),
         };
       });
@@ -145,6 +147,7 @@ async function apiSuggest(id, limit = 15) {
           id: `saavn_${r.id}`, title: decode(r.name), channel: artists.join(", "), artists,
           album: decode(r.album?.name || "") || null, duration: Number(r.duration) || null,
           thumbnailUrl: (r.image || []).slice(-1)[0]?.url || null, isMusic: true, saavn: true,
+          permaUrl: r.url || null,
           _url: bestDl(r.downloadUrl),
         };
       });

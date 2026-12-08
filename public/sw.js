@@ -3,8 +3,8 @@
    (2) Vite's content-hashed build files under /assets/ (their name changes on every deploy, so a cached copy
    can never be stale). Songs, audio, Range requests, lyrics and every /api or Netlify-function request are
    never intercepted, so playback behaves exactly like a plain website (background play, lock screen card). */
-const VERSION = "rn-pwa-v3";
-const SHELL = ["/", "/favicon.svg", "/icon-192.png", "/icon-512.png", "/site.webmanifest"];
+const VERSION = "rn-pwa-v4";
+const SHELL = ["/", "/favicon.svg", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/site.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
@@ -36,7 +36,7 @@ self.addEventListener("fetch", (e) => {
   }
   e.respondWith(
     fetch(req)
-      .then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put("/", copy)).catch(() => {}); return res; })
+      .then((res) => { if (res && res.ok && res.type === "basic") { const copy = res.clone(); caches.open(VERSION).then((c) => c.put("/", copy)).catch(() => {}); } return res; })
       .catch(() => caches.match("/").then((r) => r || new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain" } })))
   );
 });

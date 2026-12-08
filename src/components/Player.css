@@ -35,6 +35,28 @@
   display: none;
 }
 
+/* Dark fade behind the dock (only rendered while Recommended / Search / Artist is open) so the
+   dock's header text stays readable over the cards and chips scrolling underneath. Sits under the
+   dock (40) but over the page content and the search page (35). Height is set from JS. */
+.dock-scrim {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 39;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(10, 4, 6, 0.97) 0%,
+    rgba(10, 4, 6, 0.93) 50%,
+    rgba(10, 4, 6, 0.72) 78%,
+    rgba(10, 4, 6, 0) 100%
+  );
+  animation: dock-scrim-in 0.25s ease-out;
+}
+@keyframes dock-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dock-scrim { animation: none; } }
+
 /* ---------- Hamburger drawer ---------- */
 
 .drawer-overlay {
@@ -630,18 +652,37 @@
 
 /* ---------- Vertical volume fader, docked next to the orb ---------- */
 
+/* Volume now sits UNDER the "Track N of M (i)" line, inside the track-info column,
+   so it works on every screen size (it used to be hidden below 560px). */
 .volume-vertical {
-  display: none;
+  display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 0 auto;
+  width: 100%;
+  max-width: 190px;
+  min-width: 0;
+  margin-top: 7px;
   color: var(--muted);
 }
 
+.volume-vertical svg { flex: 0 0 auto; display: block; }
+
 .volume-bar--vertical {
-  width: 64px;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 56px;
   height: 4px;
   accent-color: var(--stripe-gold);
+}
+
+/* Touch screens: a bigger thumb + more room to grab it. */
+@media (pointer: coarse) {
+  .volume-vertical { margin-top: 4px; padding: 6px 0; max-width: 220px; }
+  .volume-bar--vertical { height: 6px; }
+  .volume-bar--vertical::-webkit-slider-runnable-track { height: 6px; }
+  .volume-bar--vertical::-moz-range-track { height: 6px; }
+  .volume-bar--vertical::-webkit-slider-thumb { height: 18px; width: 18px; margin-top: -6px; }
+  .volume-bar--vertical::-moz-range-thumb { height: 18px; width: 18px; }
 }
 
 /* ---------- Track info ---------- */
@@ -836,9 +877,9 @@ input[type="range"]:focus-visible {
 }
 
 .volume-bar--vertical::-webkit-slider-thumb {
-  height: 11px;
-  width: 11px;
-  margin-top: -3.5px;
+  height: 12px;
+  width: 12px;
+  margin-top: -4px;
 }
 
 .volume-bar--vertical::-moz-range-track {
@@ -1231,6 +1272,11 @@ input[type="range"]:focus-visible {
     gap: 8px;
   }
 
+  .volume-vertical {
+    max-width: 150px;
+    gap: 6px;
+  }
+
   .controls-row {
     gap: 8px;
   }
@@ -1282,6 +1328,11 @@ input[type="range"]:focus-visible {
   .player-dock {
     bottom: calc(100px + env(safe-area-inset-bottom));
   }
+}
+
+/* Phones: volume is a short, slim control so it is never mistaken for the seek bar below it */
+@media (max-width: 559px) {
+  .volume-vertical { max-width: 150px; }
 }
 
 /* Tablet and up: a little more breathing room */
@@ -2309,3 +2360,78 @@ input[type="range"]:focus-visible {
 }
 @media (max-width: 380px) { .sleep-timer-badge { font-size: 9px; padding: 1px 4px; min-width: 28px; bottom: -6px; } }
 @media (min-width: 560px) { .sleep-timer-badge { font-size: 10px; } }
+
+/* ---------- Import playlist from a link ---------- */
+.import-link-modal { max-width: 440px; }
+.import-link-status { margin: 0; font-size: 12.5px; color: var(--cream); }
+.import-link-error { margin: 0; font-size: 12.5px; line-height: 1.5; color: #ff8d8d; }
+.import-link-note { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+.import-link-note svg { flex: 0 0 auto; margin-top: 2px; }
+
+/* ---------- Up next: "Clear" button ---------- */
+.queue-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 5px 12px 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(184, 51, 58, 0.55);
+  background: rgba(184, 51, 58, 0.12);
+  color: #f0a3a6;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+.queue-clear-btn svg { display: block; width: 12px; height: 12px; }
+.queue-clear-btn:hover {
+  background: linear-gradient(160deg, var(--stripe-red), #8f2229);
+  border-color: transparent;
+  color: var(--cream);
+}
+.queue-clear-btn:active { transform: scale(0.96); }
+.queue-clear-btn:focus-visible { outline: 2px solid var(--stripe-gold); outline-offset: 2px; }
+
+/* ==========================================================================
+   Responsive now-playing header (playlist name + action buttons)
+   Nothing may ever overflow the screen, on any device width.
+   ========================================================================== */
+.now-playing-head { box-sizing: border-box; max-width: 100%; min-width: 0; }
+.now-playing-head-main { flex: 1 1 0; min-width: 0; }
+.now-playing-head-main .playlist-title { max-width: 100%; }
+.now-playing-head-actions { flex: 0 0 auto; max-width: 100%; }
+.src-row--head { max-width: 100%; }
+
+@media (max-width: 560px) {
+  .now-playing-head { gap: 8px; padding: 2px 2px 4px; }
+  .now-playing-head-actions { gap: 5px; }
+  .add-to-playlist-btn--header { width: 30px; height: 30px; }
+  .add-to-playlist-btn--header svg,
+  .add-to-playlist-btn--header .ui-icon { width: 15px; height: 15px; }
+  .playlist-title { font-size: 14px; }
+  .eyebrow { font-size: 9px; letter-spacing: 0.1em; }
+}
+@media (max-width: 400px) {
+  .now-playing-head { gap: 6px; }
+  .now-playing-head-actions { gap: 4px; }
+  .add-to-playlist-btn--header { width: 27px; height: 27px; }
+  .add-to-playlist-btn--header svg,
+  .add-to-playlist-btn--header .ui-icon { width: 14px; height: 14px; }
+  .playlist-title { font-size: 13px; }
+}
+@media (max-width: 340px) {
+  .now-playing-head-actions { gap: 3px; }
+  .add-to-playlist-btn--header { width: 25px; height: 25px; }
+}
+
+/* Long playlist names: single line, "…" when too long */
+.playlist-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.playlist-tab { max-width: 100%; }
+.playlist-tab-label { min-width: 0; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer .playlist-tabs { min-width: 0; }
+
+/* Hint under the Music source switch (YouTube mode cannot play with the screen locked) */
+.drawer-source-hint { margin: 8px 2px 0; font-size: 0.74rem; line-height: 1.4; opacity: 0.7; }

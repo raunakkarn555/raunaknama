@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./FullPlayer.css";
 import ScriptToggle from "./ScriptToggle";
+import { KebabIcon, InfoIcon } from "./SongMenu";
 import { SourceTag } from "./SourceBadge";
 import { createVisualizer, loadVizMode, saveVizMode, VIZ_MODES } from "../lib/visualizer";
 import { loadCrackle, saveCrackle, startCrackle, stopCrackle } from "../lib/vinylCrackle";
@@ -115,6 +116,8 @@ export default function FullPlayer({
   onToggleAutoplay,
   onToggleRepeat,
   onToggleLike,
+  onOpenMenu,
+  onOpenInfo,
   onOpenSynced,
   onOpenLyrics,
   scriptMode = "orig",
@@ -279,6 +282,12 @@ export default function FullPlayer({
             aria-pressed={liked}
           >
             <HeartIcon filled={liked} />
+          </button>
+          <button type="button" className="fp-pill fp-pill--icon" onClick={onOpenInfo} aria-label="Song details" title="Song details">
+            <InfoIcon />
+          </button>
+          <button type="button" className="fp-pill fp-pill--icon" onClick={onOpenMenu} aria-label="More options" title="More options">
+            <KebabIcon />
           </button>
         </div>
         <p className="fp-live-line" aria-live="off">{liveLine && <span key={liveLine} className="fp-live-text" dir="auto">{liveLine}</span>}</p>
