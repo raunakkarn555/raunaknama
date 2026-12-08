@@ -6,6 +6,8 @@
 // artist's name — e.g. a song title — so the UI only shows an artist card
 // when it is confident.
 
+import { searchArtists } from "./_shared/ytMusic.mjs";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
@@ -103,24 +105,60 @@ async function wikiLookup(q) {
   }
 }
 
+const norm = (x) => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+// Partial names must match too: "ar" -> Arijit Singh AND A. R. Rahman.
+function nameMatches(query, name) {
+  const q = tokens(query).filter((t) => !FILLER.has(t));
+  if (!q.length) return false;
+  const nameTokens = tokens(name);
+  const joined = norm(name);
+  const qj = q.join("");
+  if (joined.startsWith(qj) || joined.includes(qj)) return true; // "ar" / "arrah" -> "A. R. Rahman"
+  return q.every((w) => nameTokens.some((x) => x.startsWith(w)));
+}
+
+async function lookupAll(q) {
+  const [wiki, music] = await Promise.allSettled([wikiLookup(q), searchArtists(q)]);
+  const out = [];
+  const seen = new Set();
+  const add = (a) => {
+    if (!a?.name) return;
+    const k = norm(a.name);
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    out.push(a);
+  };
+  const w = wiki.status === "fulfilled" ? wiki.value : null;
+  const m = music.status === "fulfilled" ? music.value : [];
+  // Merge: keep Wikipedia's bio/photo when the same artist is also in the music list.
+  m.filter((a) => nameMatches(q, a.name)).forEach((a) => {
+    const wk = w && norm(w.name) === norm(a.name) ? w : null;
+    add(wk ? { ...a, ...wk, image: wk.image || a.image } : a);
+  });
+  if (w) add(w);
+  return out.slice(0, 5);
+}
+
 export const handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return { statusCode: 204, headers: CORS, body: "" };
 
   const q = String(event.queryStringParameters?.q || "").trim().slice(0, 80);
-  if (q.length < 2) return json(200, { artist: null });
+  if (q.length < 2) return json(200, { artist: null, artists: [] });
 
   const key = q.toLowerCase();
   const hit = cache.get(key);
-  if (hit && hit.expires > Date.now()) return json(200, { artist: hit.data }, { "Cache-Control": "public, max-age=3600" });
+  if (hit && hit.expires > Date.now()) return json(200, { artist: hit.data[0] || null, artists: hit.data }, { "Cache-Control": "public, max-age=3600" });
 
   try {
-    const artist = await wikiLookup(q);
-    if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value);
-    cache.set(key, { data: artist, expires: Date.now() + CACHE_TTL_MS });
-    return json(200, { artist }, { "Cache-Control": "public, max-age=3600" });
+    const artists = await lookupAll(q);
+    if (artists.length) {
+      if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value);
+      cache.set(key, { data: artists, expires: Date.now() + CACHE_TTL_MS });
+    }
+    return json(200, { artist: artists[0] || null, artists }, { "Cache-Control": artists.length ? "public, max-age=3600" : "no-store" });
   } catch (err) {
-    // Never break search over a missing artist card.
     console.warn("[artist] lookup failed:", err.message);
-    return json(200, { artist: null });
+    return json(200, { artist: null, artists: [] });
   }
 };

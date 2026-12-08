@@ -9,9 +9,13 @@ import ScriptToggle from "./ScriptToggle";
 
 const COVER_STEPS = ["hq720", "hqdefault", "mqdefault"];
 
-function Cover({ id }) {
+function Cover({ id, src }) {
   const [step, setStep] = useState(0);
   useEffect(() => setStep(0), [id]);
+  // JioSaavn songs: their own cover art (there is no YouTube thumbnail for them).
+  if (src && step === 0) {
+    return <img key={`${id}-own`} src={src} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => setStep(COVER_STEPS.length)} />;
+  }
   if (!id || step >= COVER_STEPS.length) {
     return <span className="sl-cover-fallback" aria-hidden="true"><Icon name="music" /></span>;
   }
@@ -109,7 +113,7 @@ export default function SyncedLyrics({
     <div className="sl-root" role="dialog" aria-modal="true" aria-label="Synced lyrics">
       <div className="sl-bg" aria-hidden="true">
         {track?.id && (
-          <img src={`https://i.ytimg.com/vi/${track.id}/hqdefault.jpg`} alt="" referrerPolicy="no-referrer" />
+          <img src={String(track.id).startsWith("saavn_") ? (track.thumbnailUrl || "") : `https://i.ytimg.com/vi/${track.id}/hqdefault.jpg`} alt="" referrerPolicy="no-referrer" />
         )}
       </div>
       <div className="sl-shade" aria-hidden="true" />
@@ -123,7 +127,7 @@ export default function SyncedLyrics({
       <div className="sl-layout">
         <section className="sl-side">
           <div className={`sl-cover ${isPlaying ? "is-playing" : ""}`}>
-            <Cover id={track?.id} />
+            <Cover id={track?.id} src={String(track?.id || "").startsWith("saavn_") ? track?.thumbnailUrl : null} />
           </div>
           <div className="sl-info">
             <h2 className="sl-title" title={track?.title}>{track?.title}</h2>

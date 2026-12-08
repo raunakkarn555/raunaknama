@@ -328,6 +328,10 @@ function BgFrame({ src, incoming }) {
   );
 }
 
+const saavnExtras = (t) => (String(t?.id || '').startsWith('saavn_')
+  ? { thumbnailUrl: t.thumbnailUrl || null, isMusic: true, saavn: true, artists: t.artists, album: t.album || null }
+  : {});
+
 function App() {
   // The rotating footer taglines + credit belong to the plain home view only.
   // Whenever any page, card, popup or drawer is open, flag <body> so the CSS
@@ -363,7 +367,7 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
   const likedIds = useMemo(() => new Set(likedIdList), [likedIdList]);
-  const recoToTrack = (it) => ({ id: it.id, title: it.title, channel: it.channel || it.subtitle || null, duration: it.durationSeconds });
+  const recoToTrack = (it) => ({ id: it.id, title: it.title, channel: it.channel || it.subtitle || null, duration: it.durationSeconds, ...saavnExtras(it) });
   const toggleRecoLike = useCallback((it) => playerApiRef.current?.toggleLike(recoToTrack(it)), []);
   const addRecoToPlaylist = useCallback((it) => playerApiRef.current?.addToPlaylist(recoToTrack(it)), []);
   const [currentTrackId, setCurrentTrackId] = useState(null);
@@ -545,7 +549,7 @@ function App() {
   // A recommended card was clicked: hand the track to the (unchanged) Player.
   const playRecommended = useCallback((t) => {
     setPlayRequest({
-      track: { id: t.id, title: t.title, channel: t.channel, duration: t.durationSeconds },
+      track: { id: t.id, title: t.title, channel: t.channel, duration: t.durationSeconds, ...saavnExtras(t) },
       nonce: Date.now(),
     });
   }, []);

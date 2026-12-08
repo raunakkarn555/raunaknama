@@ -257,3 +257,6 @@
   .fp-root .fp-extra .fp-volume { min-width: 52px; }
   .fp-script-pop .script-toggle-btn { padding: 5px 6px; font-size: 11.5px; }
 }
+
+/* ---------- sleep timer chip (sits on the eyebrow line, so the header height never changes) ---------- */
+.fp-sleep-chip { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--stripe-gold); background: rgba(21, 10, 13, 0.55); border: 1px solid rgba(226, 171, 63, 0.4); vertical-align: middle; text-transform: none; }

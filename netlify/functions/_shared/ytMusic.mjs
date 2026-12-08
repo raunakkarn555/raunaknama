@@ -105,3 +105,41 @@ export async function searchSongs(query, { timeoutMs = 7000 } = {}) {
     return withTimeout(runSearch(query, { network: true }), timeoutMs, "music search (network session)");
   }
 }
+
+
+function toArtist(item) {
+  const name = String(item?.name || item?.title || "").trim();
+  if (!name || item?.item_type !== "artist") return null;
+  const thumbs = item.thumbnails || [];
+  return {
+    name,
+    image: hiRes(thumbs[thumbs.length - 1]?.url),
+    about: "",
+    description: item.subscribers ? `Artist \u00b7 ${item.subscribers}` : "Artist",
+    url: item.id ? `https://music.youtube.com/channel/${item.id}` : null,
+  };
+}
+
+async function runArtistSearch(query, { network }) {
+  const yt = await getClient({ network });
+  const res = await yt.music.search(query, { type: "artist" });
+  const out = [];
+  for (const section of res?.contents || []) {
+    for (const item of section?.contents || []) {
+      const a = toArtist(item);
+      if (a) out.push(a);
+    }
+  }
+  return out;
+}
+
+/** Artists matching `query` (partial names work: "ar" -> Arijit Singh, A. R. Rahman...). Rejects on failure. */
+export async function searchArtists(query, { timeoutMs = 6000 } = {}) {
+  try {
+    const list = await withTimeout(runArtistSearch(query, { network: false }), timeoutMs, "artist search");
+    if (list.length) return list;
+  } catch (err) {
+    log(`artist "${query}" failed: ${String(err?.message || err).slice(0, 120)}`);
+  }
+  return withTimeout(runArtistSearch(query, { network: true }), timeoutMs, "artist search (network session)");
+}

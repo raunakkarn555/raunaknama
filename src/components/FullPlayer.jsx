@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./FullPlayer.css";
 import ScriptToggle from "./ScriptToggle";
+import { SourceTag } from "./SourceBadge";
 import { createVisualizer, loadVizMode, saveVizMode, VIZ_MODES } from "../lib/visualizer";
 import { loadCrackle, saveCrackle, startCrackle, stopCrackle } from "../lib/vinylCrackle";
 
@@ -119,6 +120,7 @@ export default function FullPlayer({
   scriptMode = "orig",
   onScriptMode,
   scriptEnabled = false,
+  sleepLabel = null,
   icons,
 }) {
   const { PlayIcon, PauseIcon, PrevIcon, NextIcon, ShuffleIcon, AutoplayIcon, RepeatOneIcon, HeartIcon, MicIcon, SyncIcon, LoadingSpinnerIcon, VolumeIcon } = icons;
@@ -214,8 +216,17 @@ export default function FullPlayer({
           <BackIcon /> <span className="fp-back-text">Back</span>
         </button>
         <div className="fp-top-title">
-          <span className="fp-eyebrow">{eyebrow || "Now Playing"}</span>
+          <span className="fp-eyebrow">
+            {eyebrow || "Now Playing"}
+            {sleepLabel && (
+              <span className="fp-sleep-chip" title={`Sleep timer: stops in ${sleepLabel}`}>
+                <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
+                {sleepLabel}
+              </span>
+            )}
+          </span>
           {subtitle && <span className="fp-subtitle line-clamp-1">{subtitle}</span>}
+          <SourceTag />
         </div>
         <button type="button" className="fp-icon-btn fp-close" onClick={onClose} aria-label="Close full view" title="Close">
           <CloseIcon />

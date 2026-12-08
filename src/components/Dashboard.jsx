@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./Dashboard.css";
+import SourceSwitch from "./SourceBadge";
+import { useMusicSource } from "../lib/musicSource";
 import Icon from "./Icon";
 import { whenPlaybackIdle } from "../streamClient";
 
@@ -518,13 +520,46 @@ const shuffle = (arr) => {
   return r;
 };
 
+// JioSaavn flavour of the feed: same shelves, but the songs come from /api/saavn (CDN streams that play
+// in the background / with the screen locked) instead of Piped / YouTube.
+const saavnToTrack = (t) => {
+  if (!t?.id) return null;
+  const secs = Number(t.duration) > 0 ? Number(t.duration) : null;
+  return {
+    id: t.id,
+    title: t.title || "Untitled",
+    subtitle: t.channel || "Unknown artist",
+    channel: t.channel || "",
+    duration: secs ? fmt(secs) : null,
+    durationSeconds: secs,
+    thumbnailUrl: t.thumbnailUrl || null,
+    artists: t.artists, album: t.album || null, isMusic: true, saavn: true,
+  };
+};
+async function saavnSearch(q, signal) {
+  await whenPlaybackIdle(6000);
+  const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort();
+  signal?.addEventListener("abort", onAbort);
+  const timer = setTimeout(() => ctrl.abort(), 9000);
+  try {
+    const res = await fetch(`${API_BASE}/api/saavn?action=search&q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return (data?.songs || []).map(saavnToTrack).filter(Boolean);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
+
 /**
  * Endless feed of "shelves". Each shelf = one fresh Piped search (no `nextpage`
  * tokens — those only work on the instance that issued them, which broke
  * pagination whenever failover switched instances). Failed or unproductive
  * searches are skipped silently; an error shows only after repeated failures.
  */
-function usePipedFeed(mood = "all") {
+function usePipedFeed(mood = "all", source = "youtube") {
   const [sections, setSections] = useState([]);
   const [status, setStatus] = useState("idle"); // idle | loading | error | end
   const seen = useRef(new Set());
@@ -537,6 +572,8 @@ function usePipedFeed(mood = "all") {
   const genRef = useRef(0);      // bumps on every mood change so stale loads are ignored
   const moodRef = useRef(mood);
   moodRef.current = mood;
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
 
   const nextSeed = () => {
     if (!queue.current.length) {
@@ -559,7 +596,7 @@ function usePipedFeed(mood = "all") {
     sectionNo.current = 0;
     setSections([]);
     setStatus("idle");
-  }, [mood]);
+  }, [mood, source]);
 
   const loadMore = useCallback(async () => {
     if (busy.current || status === "end") return;
@@ -574,7 +611,11 @@ function usePipedFeed(mood = "all") {
         const suffix = QUERY_SUFFIXES[Math.floor(Math.random() * QUERY_SUFFIXES.length)];
         let data;
         try {
-          data = await pipedGet("/search", { q: seed.q + suffix, filter: PIPED_FILTER }, ctrl.signal);
+          if (sourceRef.current === "saavn") {
+            data = { tracks: await saavnSearch(seed.q + suffix, ctrl.signal) };
+          } else {
+            data = await pipedGet("/search", { q: seed.q + suffix, filter: PIPED_FILTER }, ctrl.signal);
+          }
           fails.current = 0;
         } catch (err) {
           if (ctrl.signal.aborted || gen !== genRef.current) throw err;
@@ -585,9 +626,13 @@ function usePipedFeed(mood = "all") {
 
         if (gen !== genRef.current) return; // mood changed while this was loading
         const fresh = [];
-        for (const raw of data?.items || []) {
-          const t = toTrack(raw);
-          if (t && !seen.current.has(t.id)) fresh.push(t);
+        if (data?.tracks) {
+          for (const t of data.tracks) if (t && !seen.current.has(t.id)) fresh.push(t);
+        } else {
+          for (const raw of data?.items || []) {
+            const t = toTrack(raw);
+            if (t && !seen.current.has(t.id)) fresh.push(t);
+          }
         }
         if (fresh.length >= MIN_NEW_PER_SECTION) {
           const picked = shuffle(fresh).slice(0, SECTION_SIZE);
@@ -986,13 +1031,14 @@ function ModePills({ mode, onChange }) {
 /** Host-agnostic grid: the host decides how a picked track is played. */
 export function RecommendedGrid({ currentId, playing = false, likedIds, onSelect, onWarm, onCancelWarm, onToggleLike, onAddToPlaylist, onOpenArtist, playlists, activePlaylistId, onSelectPlaylist, mode, onModeChange }) {
   const [mood, setMood] = useState("all");
-  const { sections, status, loadMore, retry } = usePipedFeed(mood);
+  const musicSource = useMusicSource();
+  const { sections, status, loadMore, retry } = usePipedFeed(mood, musicSource);
   const enabled = status === "idle";
   // Playlists (your own + radio) offered between the song shelves.
   const playlistItems = useMemo(() => {
     const custom = (playlists?.custom || []).map((p) => ({
       id: p.id, label: p.label, kind: "custom", count: p.tracks?.length || 0,
-      thumbs: (p.tracks || []).slice(0, 4).map((t) => `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`),
+      thumbs: (p.tracks || []).slice(0, 4).map((t) => (String(t.id).startsWith("saavn_") ? t.thumbnailUrl : `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`)).filter(Boolean),
     }));
     const radio = (playlists?.radio || []).map((p) => ({ id: p.id, label: p.label, kind: "radio", count: 0, thumbs: [] }));
     return [...custom, ...radio];
@@ -1032,6 +1078,7 @@ export function RecommendedGrid({ currentId, playing = false, likedIds, onSelect
         <p className="reco-greet">{greeting()} <span aria-hidden="true">·</span> let the music pick you</p>
         <h2 id="reco-title" className="reco-title">Recommended For You</h2>
         <p className="reco-sub">Fresh picks every visit — keep scrolling.</p>
+        <div className="reco-source"><SourceSwitch /></div>
         <div className="mood-chips" role="tablist" aria-label="Pick a mood">
           {MOODS.map((m) => (
             <button

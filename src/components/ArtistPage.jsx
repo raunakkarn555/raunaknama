@@ -83,8 +83,14 @@ function ArtistTracks({ name, source, rootRef, renderTrack, onFirst }) {
       // Skip over pages that add nothing new (all duplicates / filtered out).
       for (let tries = 0; tries < 3; tries++) {
         const page = pageRef.current;
-        const res = await fetch(`${API_BASE}/api/artist-songs?name=${encodeURIComponent(name)}&page=${page}&source=${source}`);
+        let saavn = false;
+        try { saavn = source === "music" && localStorage.getItem("rn_music_source") === "saavn"; } catch { /* ignore */ }
+        const SV = ["", "hits", "romantic", "latest", "sad", "best of"];
+        const res = saavn
+          ? await fetch(`${API_BASE}/api/saavn?action=search&q=${encodeURIComponent(`${name} ${SV[page] || ""}`.trim())}`)
+          : await fetch(`${API_BASE}/api/artist-songs?name=${encodeURIComponent(name)}&page=${page}&source=${source}`);
         const data = await res.json().catch(() => ({}));
+        if (saavn) { data.results = data.songs || []; data.hasMore = page + 1 < SV.length; }
         if (!aliveRef.current) return; // tab switched / page closed while loading
         if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
 

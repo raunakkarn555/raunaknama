@@ -11,7 +11,7 @@ const API_BASE = import.meta.env?.VITE_API_BASE_URL || "";
 const CACHE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours (googlevideo urls stay valid ~6 h)
 // Covers a cold start + tiered clients + the server-side yt-dlp last resort
 // (the server now runs that itself, so the browser no longer repeats it).
-const FAST_TIMEOUT_MS = 28000;
+const FAST_TIMEOUT_MS = 9000; // Netlify cuts functions at ~10-26 s; fail fast so the YouTube-player fallback starts quickly
 // yt-dlp is slow (10-14s) and CPU heavy, so it is a LAST RESORT: it only starts
 // once the fast resolver has actually failed — never in parallel with it.
 const HEDGE_AFTER_MS = null;
@@ -117,8 +117,33 @@ function hedged(fast, slow) {
   });
 }
 
+export const isSaavnId = (id) => typeof id === "string" && id.startsWith("saavn_");
+
+// JioSaavn tracks: the stream url is a plain CDN url (not IP/UA bound), so no
+// fallbacks / limited mode / yt-dlp are involved.
+async function saavnResolve(id) {
+  const res = await fetch(`${API_BASE}/api/saavn?action=stream&id=${encodeURIComponent(id)}`);
+  if (!res.ok) throw new Error(`JioSaavn stream failed (${res.status})`);
+  const data = await res.json();
+  if (!data?.url) throw new Error("JioSaavn returned no url");
+  return data;
+}
+
 export function fetchStream(id, { forceRefresh = false, background = false, ytdlp = false } = {}) {
   if (!id) return Promise.reject(new Error("Missing track id"));
+  if (isSaavnId(id)) {
+    if (!forceRefresh) {
+      const hit = cache.get(id);
+      if (hit && hit.expires > Date.now()) return Promise.resolve(hit.data);
+    }
+    const k = `${id}#saavn`;
+    if (inflight.has(k)) return inflight.get(k);
+    const sp = saavnResolve(id)
+      .then((data) => { cache.set(id, { data, expires: Date.now() + CACHE_TTL_MS }); return data; })
+      .finally(() => inflight.delete(k));
+    inflight.set(k, sp);
+    return sp;
+  }
   // Background (prefetch / hover) work never races a user-clicked song: a
   // cache hit is still instant, a miss waits until playback has started.
   if (background && !forceRefresh) {

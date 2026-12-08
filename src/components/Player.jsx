@@ -20,6 +20,8 @@ import {
   endPlaybackResolve,
   whenPlaybackIdle,
   isLimitedMode,
+  setLimitedMode,
+  isSaavnId,
 } from "../streamClient";
 import ArtistPage, { ArtistSearchCard } from "./ArtistPage";
 import SyncedLyrics from "./SyncedLyrics";
@@ -27,6 +29,8 @@ import FullPlayer from "./FullPlayer";
 import Icon from "./Icon";
 import SearchHistory, { saveSearchQuery } from "./SearchHistory";
 import ScriptToggle from "./ScriptToggle";
+import SourceSwitch from "./SourceBadge";
+import { useMusicSource, setMusicSource as setSharedMusicSource } from "../lib/musicSource";
 import { convertLyrics, scriptAvailability, SCRIPT_MODES, SCRIPT_STORAGE_KEY } from "../lib/script";
 import AppDownloads from "./AppDownloads";
 import { burstHearts } from "../lib/heartBurst";
@@ -457,7 +461,11 @@ const parseLRC = (raw) => {
 // accept, it becomes one of THEIR on-device custom playlists. Nothing is
 // ever stored on the server — the playlist lives entirely inside the link.
 const SHARE_MAX_TRACKS = 300;
-const YT_ID_RE = /^[\w-]{11}$/;
+// JioSaavn tracks have no YouTube thumbnail, so saved copies (liked / recent / playlists) keep their cover + length.
+const saavnExtras = (t) => (t && typeof t.id === "string" && t.id.startsWith("saavn_")
+  ? { thumbnailUrl: t.thumbnailUrl || null, duration: t.duration || null, isMusic: true, saavn: true, artists: t.artists || undefined, album: t.album || null }
+  : {});
+const YT_ID_RE = /^(?:saavn_\w+|[\w-]{11})$/;
 
 const bytesToB64Url = (bytes) => {
   let bin = "";
@@ -840,6 +848,12 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   const [repeatOne, setRepeatOne] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
+  // Where songs come from: "youtube" (default) or "saavn" (JioSaavn: plain CDN urls, so lock-screen /
+  // background playback works from the deployed site too). Remembered on this device.
+  const musicSource = useMusicSource();
+  const musicSourceRef = useRef(musicSource);
+  musicSourceRef.current = musicSource;
+  const setMusicSource = setSharedMusicSource;
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -1301,6 +1315,12 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
       setIsSearching(false);
       return;
     }
+    if (musicSource === "saavn") {
+      rawSearchResultsRef.current = [];
+      setSearchResults([]);
+      setIsSearching(false);
+      return;
+    }
     setIsSearching(true);
     const handle = setTimeout(() => {
       fetch(`${API_BASE}/api/search?q=${encodeURIComponent(searchQuery)}`)
@@ -1345,7 +1365,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     }, 450);
 
     return () => clearTimeout(handle);
-  }, [searchQuery, pushToast, isOnline, rankSearchResults]);
+  }, [searchQuery, pushToast, isOnline, rankSearchResults, musicSource]);
 
   // 2b. If the cross-playlist index finishes loading (or refreshes) after
   // results are already on screen, re-rank the results already fetched
@@ -1513,6 +1533,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   // Plays `trackId` through the YouTube player (see lib/ytAudio.js). Resolves true when it started,
   // false when it could not (the caller then uses the normal server stream).
   const startYtForTrack = (trackId, token, { startAt = 0, wantsPlay = true } = {}) => {
+    if (isSaavnId(trackId)) ytBlockedRef.current.add(trackId); // JioSaavn ids are not YouTube videos
     if (!trackId || ytBlockedRef.current.has(trackId)) return Promise.resolve(false);
     return audioEngine
       .playYt(trackId, { volume, startAt, autoplay: wantsPlay })
@@ -1735,6 +1756,25 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
         if (cancelled || token !== loadTokenRef.current) return;
         console.warn("Stream resolve error:", err.message, err.details ? `— ${err.details}` : "");
 
+        // On the deployed site the server runs on a datacenter IP that YouTube blocks (404 / "no audio
+        // format"), while localhost works from a home IP. The YouTube player runs in the LISTENER's
+        // browser, so it works everywhere: use it right away instead of the slow retry ladder, and
+        // remember it (limited mode) so the next songs start through it directly (click -> play).
+        if (!ytBlockedRef.current.has(currentTrack.id) && !isSaavnId(currentTrack.id)) {
+          setLimitedMode(10 * 60 * 1000);
+          startYtForTrack(currentTrack.id, token, { wantsPlay: wantsPlayRef.current }).then((ok) => {
+            if (ok || cancelled || token !== loadTokenRef.current) return;
+            resolveFailureLadder(err);
+          });
+          return;
+        }
+        resolveFailureLadder(err);
+      });
+    };
+
+    const resolveFailureLadder = (err) => {
+      {
+
         // Cookie/bot-check failures are a config problem, not a bad resolve
         // — every track will fail identically, so retrying wastes a call.
         // For anything else, try once more with a forced, cache-bypassing
@@ -1761,7 +1801,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
         releaseResolveGate();
         setIsTrackLoading(false);
         handleStreamFailure(err.details || err.message);
-      });
+      }
     };
 
     // After the first "limited" answer from the server, skip the server entirely and go straight
@@ -2032,6 +2072,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
         id: currentTrack.id,
         title: currentTrack.title,
         channel: currentTrack.channel || null,
+        ...saavnExtras(currentTrack),
         playedAt: Date.now(),
       };
       const next = [entry, ...prev.filter((t) => t.id !== currentTrack.id)].slice(
@@ -2537,18 +2578,38 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   // pick candidates the exact same way.
   const fetchAutoplayCandidate = useCallback((seed) => {
     if (!seed) return Promise.resolve(null);
-    const q = `${seed.channel || seed.title} song`;
-    return fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}`)
-      .then((res) => res.json())
+    const pick = (list) => {
+      const candidates = (list || []).filter(
+        (t) =>
+          t?.id &&
+          t.id !== seed.id &&
+          !autoplayHistoryRef.current.has(t.id) &&
+          t.duration &&
+          t.duration <= MAX_AUTOPLAY_DURATION_SECS
+      );
+      return candidates[Math.floor(Math.random() * candidates.length)] || null;
+    };
+    // YouTube Music first: real songs with clean title / artist and square cover art, so the cover
+    // and the lyrics lookup work for auto-played songs too. Plain YouTube search is the fallback.
+    const q = `${seed.channel || seed.title}`;
+    const viaSaavn = musicSourceRef.current === "saavn";
+    // JioSaavn mode + a JioSaavn seed: use JioSaavn's own "similar songs" radio first (best autoplay matches).
+    if (viaSaavn && isSaavnId(seed.id)) {
+      return fetch(`${API_BASE}/api/saavn?action=suggest&id=${encodeURIComponent(seed.id)}`)
+        .then((res) => (res.ok ? res.json() : { songs: [] }))
+        .catch(() => ({ songs: [] }))
+        .then((data) => pick(data.songs) || fetch(`${API_BASE}/api/saavn?action=search&q=${encodeURIComponent(q)}`)
+          .then((r) => (r.ok ? r.json() : { songs: [] })).then((d) => pick(d.songs)).catch(() => null));
+    }
+    return fetch(viaSaavn ? `${API_BASE}/api/saavn?action=search&q=${encodeURIComponent(q)}` : `${API_BASE}/api/music-search?q=${encodeURIComponent(q)}`)
+      .then((res) => (res.ok ? res.json() : { songs: [] }))
+      .catch(() => ({ songs: [] }))
       .then((data) => {
-        const candidates = (data.results || []).filter(
-          (t) =>
-            t.id !== seed.id &&
-            !autoplayHistoryRef.current.has(t.id) &&
-            t.duration &&
-            t.duration <= MAX_AUTOPLAY_DURATION_SECS
-        );
-        return candidates[Math.floor(Math.random() * candidates.length)] || null;
+        const hit = pick(data.songs);
+        if (hit || viaSaavn) return hit;
+        return fetch(`${API_BASE}/api/search?q=${encodeURIComponent(`${q} song`)}`)
+          .then((res) => res.json())
+          .then((d) => pick(d.results));
       });
   }, []);
 
@@ -2837,11 +2898,11 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   const [searchPageOpen, setSearchPageOpen] = useState(false);
   const searchPageInputRef = useRef(null);
 
-  // Artist card (search) + artist page. `artistMatch` is the artist the current
+  // Artist card (search) + artist page. `artistMatches` are the artists the current
   // query refers to (null when the query is not an artist name).
-  const [artistMatch, setArtistMatch] = useState(null);
+  const [artistMatches, setArtistMatches] = useState([]);
   const derivedArtist = useMemo(() => deriveArtistFromResults(searchQuery, searchResults), [searchQuery, searchResults]);
-  const shownArtist = artistMatch || derivedArtist;
+  const shownArtists = artistMatches.length ? artistMatches : (derivedArtist ? [derivedArtist] : []);
   const [artistPage, setArtistPage] = useState(null);
 
   const openArtistPage = (artist) => {
@@ -2858,15 +2919,15 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   useEffect(() => {
     const q = searchQuery.trim();
     if (q.length < 2) {
-      setArtistMatch(null);
+      setArtistMatches([]);
       return undefined;
     }
     let cancelled = false;
     const handle = setTimeout(() => {
       fetch(`${API_BASE}/api/artist?q=${encodeURIComponent(q)}`)
-        .then((res) => (res.ok ? res.json() : { artist: null }))
-        .then((data) => { if (!cancelled) setArtistMatch(data?.artist || null); })
-        .catch(() => { if (!cancelled) setArtistMatch(null); });
+        .then((res) => (res.ok ? res.json() : { artists: [] }))
+        .then((data) => { if (!cancelled) setArtistMatches(data?.artists?.length ? data.artists : (data?.artist ? [data.artist] : [])); })
+        .catch(() => { if (!cancelled) setArtistMatches([]); });
     }, 450);
     return () => {
       cancelled = true;
@@ -2889,7 +2950,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     setIsMusicSearching(true);
     let cancelled = false;
     const handle = setTimeout(() => {
-      fetch(`${API_BASE}/api/music-search?q=${encodeURIComponent(q)}`)
+      fetch(musicSource === "saavn" ? `${API_BASE}/api/saavn?action=search&q=${encodeURIComponent(q)}` : `${API_BASE}/api/music-search?q=${encodeURIComponent(q)}`)
         .then((res) => (res.ok ? res.json() : { songs: [] }))
         .then((data) => {
           if (cancelled) return;
@@ -2905,7 +2966,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [searchQuery]);
+  }, [searchQuery, musicSource]);
 
   // ---------- Voice search (Web Speech API) ----------
   const SpeechRec = typeof window !== "undefined" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
@@ -3094,7 +3155,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
       const next = alreadyLiked
         ? prev.filter((t) => t.id !== track.id)
         : [
-            { id: track.id, title: track.title, channel: track.channel || null },
+            { id: track.id, title: track.title, channel: track.channel || null, ...saavnExtras(track) },
             ...prev,
           ];
       persistLikedTracks(next);
@@ -3651,6 +3712,24 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
               </div>
             </div>
           )}
+          <div className="drawer-section drawer-mode">
+            <p className="drawer-section-label">Music source</p>
+            <div className="drawer-mode-switch" role="radiogroup" aria-label="Music source" data-mode={musicSource === "saavn" ? "recommended" : "default"}>
+              <span className="drawer-mode-thumb" aria-hidden="true" />
+              {[["youtube", "YouTube", "radio"], ["saavn", "JioSaavn", "music"]].map(([id, label, icon]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={musicSource === id}
+                  className={`drawer-mode-btn ${musicSource === id ? "is-active" : ""}`}
+                  onClick={() => { setMusicSource(id); pushToast(id === "saavn" ? "Searches and autoplay now use JioSaavn" : "Searches and autoplay now use YouTube", "success", 2500); }}
+                >
+                  <Icon name={icon} /> {label}
+                </button>
+              ))}
+            </div>
+          </div>
           {playlists.length > 0 && (
             <div className="drawer-section">
               <p className="drawer-section-label">Radio playlists</p>
@@ -4025,6 +4104,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
           </div>
 
           <div className="sp-body custom-scrollbar">
+            <div className="src-row src-row--center"><SourceSwitch /></div>
             {!searchQuery.trim() && (
               <div className="sp-empty">
                 <span className="sp-empty-icon" aria-hidden="true"><SearchIcon /></span>
@@ -4036,10 +4116,10 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
             {/* History (this device only) + suggestions */}
             <SearchHistory query={searchQuery} onPick={(q) => { setSearchQuery(q); searchPageInputRef.current?.focus(); }} />
 
-            {searchQuery.trim() && shownArtist && (
+            {searchQuery.trim() && shownArtists.length > 0 && (
               <>
-                <h2 className="sp-heading">Artist</h2>
-                <ArtistSearchCard artist={shownArtist} onOpen={openArtistPage} />
+                <h2 className="sp-heading">{shownArtists.length > 1 ? "Artists" : "Artist"}</h2>
+                {shownArtists.map((a) => <ArtistSearchCard key={a.name} artist={a} onOpen={openArtistPage} />)}
               </>
             )}
 
@@ -4158,6 +4238,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
                 <Icon name="mic2" />{" "}
                 {activeSource === "search" ? "Custom pick" : playlist?.playlistTitle}
               </h2>
+              <div className="src-row"><SourceSwitch /></div>
             </div>
             <div className="now-playing-head-actions">
               <button
@@ -4325,13 +4406,11 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
                 title={sleepTimerEndAt ? `Stops in ${formatTime(sleepTimerRemainingSecs)}` : "Sleep timer"}
               >
                 <MoonIcon />
+                {sleepTimerEndAt && (
+                  <span className="sleep-timer-badge" aria-hidden="true">{formatTime(sleepTimerRemainingSecs)}</span>
+                )}
               </button>
             </div>
-            {sleepTimerEndAt && (
-              <p className="sleep-timer-note" role="status">
-                <MoonIcon /> Stopping in {formatTime(sleepTimerRemainingSecs)}
-              </p>
-            )}
           </div>
           </>
         )}
@@ -4511,6 +4590,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
           scriptMode={activeScript}
           onScriptMode={setScriptMode}
           scriptEnabled={hasAnyLyrics}
+          sleepLabel={sleepTimerEndAt ? formatTime(sleepTimerRemainingSecs) : null}
           onClose={() => setShowFullView(false)}
           onTogglePlay={togglePlayPause}
           onPrev={handlePrev}

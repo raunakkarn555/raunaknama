@@ -157,8 +157,8 @@ function userAgentCandidates(Constants, yt, clientName) {
 // IOS urls are often PO-token gated (CDN 403) -> they are probed below, and
 // ANDROID_VR / TV (no PO token needed) race alongside so a working url wins.
 export const TIERS = [
-  ["IOS", "ANDROID_VR", "TV"],          // anonymous, raced; first PROBED url wins
-  ["MWEB", "ANDROID"],                  // anonymous last resorts
+  ["IOS", "ANDROID_VR", "TV", "YTMUSIC_ANDROID"], // anonymous, raced; first PROBED url wins (YouTube Music app client added)
+  ["YTMUSIC", "MWEB", "ANDROID"],                  // anonymous last resorts
 ];
 export const YTJS_CLIENTS = TIERS.flat();
 const TIER_TIMEOUT_MS = 5500; // includes the CDN probe
