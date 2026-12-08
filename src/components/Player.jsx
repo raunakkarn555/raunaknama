@@ -2242,10 +2242,10 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
       .finally(() => setDownloadStates((m) => { const n = { ...m }; delete n[track.id]; return n; }));
   };
 
-  const handleNext = () => {
-    if (playQueueHead()) { triggerHaptic(); return; }
+  // Moves to the next song of the PLAYLIST (only used while a playlist is the active source,
+  // or when queued songs interrupted a playlist and it has to resume).
+  const advancePlaylist = () => {
     if (!playlist) return;
-    triggerHaptic();
     setActiveSource("playlist");
     if (shuffle && shuffleOrder.length) {
       const pos = shuffleOrder.indexOf(currentIndex);
@@ -2256,7 +2256,25 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     }
   };
 
+  const handleNext = () => {
+    triggerHaptic();
+    // A song picked from search ("Custom pick") stays custom: Next goes to the queue, or a
+    // similar song - it never silently jumps into a playlist the listener didn't choose.
+    if (activeSource === "search") { playNextAutoplayTrack(); return; }
+    if (playQueueHead()) return;
+    advancePlaylist();
+  };
+
   const handlePrev = () => {
+    // Custom pick: Previous restarts this song instead of opening some playlist.
+    if (activeSource === "search") {
+      triggerHaptic();
+      const audio = audioRef.current;
+      if (audio) { try { audio.currentTime = 0; } catch { /* ignore */ } audio.play?.().catch(() => {}); }
+      setCurrentTime(0);
+      setIsPlaying(true);
+      return;
+    }
     if (!playlist) return;
     triggerHaptic();
     setActiveSource("playlist");
@@ -2705,7 +2723,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     if (playQueueHead()) return; // songs the listener queued always come first
     if (queueReturnRef.current === "playlist" && playlist?.tracks?.length) {
       queueReturnRef.current = null; // queued songs are done: carry on with the playlist
-      handleNext();
+      advancePlaylist();
       setIsPlaying(true);
       return;
     }

@@ -529,7 +529,7 @@
 @media (hover: hover) and (min-width: 701px) { .as-arrows { display: inline-flex; } }
 
 /* floating back-to-top */
-.reco-top-btn { position: fixed; right: 18px; bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); z-index: 45; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; border: 0;
+.reco-top-btn { position: fixed; right: 18px; bottom: calc(env(safe-area-inset-bottom, 0px) + 36px); z-index: 45; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; border: 0;
   color: var(--bg, #150a0d); background: linear-gradient(160deg, var(--reco-gold, #e2ab3f), var(--reco-red, #b8333a)); box-shadow: 0 14px 30px -10px rgba(184, 51, 58, 0.85), 0 0 0 1px rgba(244, 232, 216, 0.15) inset;
   opacity: 0; transform: translateY(14px) scale(0.9); pointer-events: none; transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .reco-top-btn.is-visible { opacity: 1; transform: none; pointer-events: auto; }
