@@ -4399,7 +4399,6 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
           </div>
 
           <div className="sp-body custom-scrollbar">
-            <div className="src-row src-row--center"><SourceSwitch /></div>
             {!searchQuery.trim() && (
               <div className="sp-empty">
                 <span className="sp-empty-icon" aria-hidden="true"><SearchIcon /></span>

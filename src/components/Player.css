@@ -2435,3 +2435,18 @@ input[type="range"]:focus-visible {
 
 /* Hint under the Music source switch (YouTube mode cannot play with the screen locked) */
 .drawer-source-hint { margin: 8px 2px 0; font-size: 0.74rem; line-height: 1.4; opacity: 0.7; }
+
+/* ---------- Search lens icon: keep full size while typing (esp. on mobile) ----------
+   SVG flex items shrink by default, so long text squeezed the lens to a tiny invisible dot. */
+.search-box > svg,
+.sp-field > svg {
+  flex: 0 0 auto;
+  width: 18px; height: 18px;
+  min-width: 18px; min-height: 18px;
+}
+.search-input, .sp-input { min-width: 0; }
+.sp-field > .voice-btn, .sp-field > .sp-clear,
+.search-box > .voice-btn, .search-box > .search-clear { flex: 0 0 auto; }
+@media (max-width: 860px) {
+  .sp-field > svg { width: 20px; height: 20px; min-width: 20px; min-height: 20px; }
+}

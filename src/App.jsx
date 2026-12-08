@@ -608,9 +608,11 @@ function App() {
       </header>
 
       {/* Phones/tablets: compact translucent Default / Recommended switch, right above the search bar */}
-      <div className="mobile-mode-row">
-        <ModeSegment mode={mode} onChange={setMode} />
-      </div>
+      {mode !== 'recommended' && (
+        <div className={`mobile-mode-row ${menuOpen ? 'is-menu-open' : ''}`}>
+          <ModeSegment mode={mode} onChange={setMode} />
+        </div>
+      )}
 
       <main className="stage">
         <Player

@@ -913,7 +913,7 @@ body:has(.guide-overlay, .sp-page, .sl-root, .lyrics-modal-overlay, .playlist-mo
   .topbar-right { gap: 6px; min-width: 0; }
 
   .mobile-mode-row {
-    position: relative; z-index: 2;
+    position: relative; z-index: 1; /* same level as .stage (which comes later) so every overlay inside the stage - sidebar, full view, search page - paints above it */
     display: flex; justify-content: center;
     padding: 0 12px 2px;
   }
@@ -1000,4 +1000,11 @@ body:has(.guide-overlay, .sp-page, .sl-root, .lyrics-modal-overlay, .playlist-mo
 }
 @media (max-width: 340px) {
   .pole-chip { display: none; }
+}
+
+/* ---------- Mobile: Default / Recommended switch must never overlay the open sidebar ----------
+   The row sits outside .stage (z-index: 1) where the drawer lives, so its z-index: 2 painted it
+   on top of the sidebar. While the sidebar is open, push it below the stage and make it inert. */
+@media (max-width: 860px) {
+  .mobile-mode-row.is-menu-open { z-index: 0; pointer-events: none; }
 }

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./Dashboard.css";
-import SourceSwitch from "./SourceBadge";
 import { useMusicSource } from "../lib/musicSource";
 import Icon from "./Icon";
 import { KebabIcon } from "./SongMenu";
@@ -1090,7 +1089,6 @@ export function RecommendedGrid({ currentId, playing = false, likedIds, onSelect
         <p className="reco-greet">{greeting()} <span aria-hidden="true">·</span> let the music pick you</p>
         <h2 id="reco-title" className="reco-title">Recommended For You</h2>
         <p className="reco-sub">Fresh picks every visit — keep scrolling.</p>
-        <div className="reco-source"><SourceSwitch /></div>
         <div className="mood-chips" role="tablist" aria-label="Pick a mood">
           {MOODS.map((m) => (
             <button
