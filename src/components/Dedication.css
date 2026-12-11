@@ -1,0 +1,56 @@
+.dd-overlay { position: fixed; inset: 0; z-index: 100000; display: grid; place-items: center; padding: 12px; background: rgba(0, 0, 0, 0.75); }
+.dd-modal { width: min(380px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 18px; background: #1d0e12; color: #f4e8d8; border: 1px solid rgba(226, 171, 63, 0.3); }
+.dd-modal h3, .dd-sub { margin: 0; }
+.dd-sub { color: #a9877a; font-size: 0.82rem; }
+.dd-modal label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; }
+.dd-modal input, .dd-modal textarea { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(244, 232, 216, 0.2); background: #0f0709; color: inherit; font: inherit; font-size: 16px; resize: vertical; }
+.dd-primary, .dd-ghost { padding: 12px 20px; border-radius: 999px; font-weight: 800; cursor: pointer; border: 0; }
+.dd-primary { background: linear-gradient(160deg, #e2ab3f, #b8333a); color: #150a0d; }
+.dd-primary:disabled { opacity: 0.55; cursor: default; }
+.dd-ghost { background: transparent; color: #a9877a; }
+.dd-modal > * { flex-shrink: 0; }
+.dd-themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.dd-theme { padding: 10px 4px; border-radius: 10px; border: 2px solid transparent; background: var(--paper); color: var(--ink); font: italic 0.78rem Georgia, serif; cursor: pointer; }
+.dd-theme.is-on { border-color: #e2ab3f; box-shadow: 0 0 0 2px #b8333a; }
+.dd-photos { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.dd-photos button { flex: 0 0 46px; height: 64px; padding: 0; border-radius: 8px; overflow: hidden; border: 2px solid transparent; background: none; cursor: pointer; }
+.dd-photos button.is-on { border-color: #e2ab3f; }
+.dd-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.dp-theme-kagaz { --paper: #f4e8d8; --ink: #2b1116; --accent: #8a2c33; --gold: #b8862c; }
+.dp-theme-raat { --paper: #141a33; --ink: #eef0ff; --accent: #e8c77a; --gold: #c9a44c; }
+.dp-theme-gulab { --paper: #fde4e6; --ink: #4a1022; --accent: #b4234c; --gold: #c76b7e; }
+.dp-page { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; display: flex; padding: 68px 14px 28px; background: #150a0d; color: var(--ink); text-align: center; }
+.dp-bg { position: fixed; inset: -20px; background-size: cover; background-position: center; filter: blur(3px) sepia(0.45) brightness(0.42); }
+.dp-home { position: fixed; z-index: 3; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 14px; padding: 9px 16px; border-radius: 999px; background: rgba(20, 8, 10, 0.7); border: 1px solid rgba(244, 232, 216, 0.3); color: #f4e8d8; text-decoration: none; font-size: 0.82rem; font-weight: 700; backdrop-filter: blur(8px); }
+.dp-card { position: relative; margin: auto; width: min(430px, 100%); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 30px 20px 24px; border-radius: 14px; background: var(--paper); border: 6px double var(--gold); box-shadow: 0 40px 80px -24px #000; animation: dp-rise 0.7s ease both; }
+.dp-card h1, .dp-card blockquote, .dp-card p { margin: 0; max-width: 100%; overflow-wrap: anywhere; }
+.dp-card h1 { font: 700 1.5rem/1.3 Georgia, serif; }
+.dp-card blockquote { font: italic 1.12rem/1.65 Georgia, serif; white-space: pre-wrap; padding: 14px 6px; border-block: 1px solid var(--gold); align-self: stretch; }
+.dp-brand { font: italic 700 1rem Georgia, serif; color: var(--accent); }
+.dp-date { font-size: 0.74rem; opacity: 0.7; }
+.dp-from { align-self: flex-end; font: italic 1rem Georgia, serif; color: var(--accent); }
+.dp-seal { width: 92px; height: 92px; flex: none; border-radius: 50%; border: 0; cursor: pointer; font: 700 2rem Georgia, serif; color: #fff3dd; background: radial-gradient(circle at 35% 30%, #d1545c, #7a1c24 70%); box-shadow: 0 10px 24px -8px #000, inset 0 0 0 6px rgba(255, 255, 255, 0.12); animation: dp-beat 1.8s ease-in-out infinite; }
+.dp-deck { position: relative; }
+.dp-disc { flex: none; width: min(210px, 56vw); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: repeating-radial-gradient(circle, #111 0 3px, #2a2020 4px 5px); box-shadow: 0 18px 34px -14px #000; animation: dp-spin 6s linear infinite paused; }
+.dp-disc img { width: 62%; height: 62%; border-radius: 50%; object-fit: cover; }
+.dp-disc.is-playing { animation-play-state: running; }
+.dp-arm { position: absolute; top: -6px; right: -8px; width: 6px; height: 46%; border-radius: 4px; background: linear-gradient(#ddd, #777); transform-origin: top center; transform: rotate(-8deg); transition: transform 0.6s ease; }
+.dp-arm.is-down { transform: rotate(28deg); }
+.dp-song { display: flex; flex-direction: column; gap: 3px; font-size: 0.85rem; }
+.dp-song strong { font-size: 1.05rem; }
+.dp-song small { opacity: 0.7; }
+.dp-lyric { min-height: 2.8em; display: grid; place-items: center; font: italic 700 1rem/1.4 Georgia, serif; color: var(--accent); }
+.dp-seek { display: flex; align-items: center; gap: 8px; width: 100%; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.dp-seek input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.dp-controls { display: flex; align-items: center; gap: 18px; }
+.dp-controls button { width: 50px; height: 50px; border-radius: 50%; border: 1px solid var(--gold); background: transparent; color: inherit; font-weight: 700; cursor: pointer; }
+.dp-controls .dp-play { width: 70px; height: 70px; border: 0; background: var(--accent); color: var(--paper); font-size: 1.4rem; }
+.dp-controls button:disabled { opacity: 0.45; }
+.dp-card iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.dp-note { position: fixed; bottom: -30px; color: #e8c77a; font-size: 1.4rem; pointer-events: none; animation: dp-float 11s linear infinite; }
+@keyframes dp-spin { to { transform: rotate(360deg); } }
+@keyframes dp-rise { from { opacity: 0; transform: translateY(30px) scale(0.96); } }
+@keyframes dp-beat { 50% { transform: scale(1.08); } }
+@keyframes dp-float { to { transform: translate(40px, -110vh) rotate(40deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dp-card, .dp-seal, .dp-disc.is-playing { animation: none; } .dp-note { display: none; } }

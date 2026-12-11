@@ -260,3 +260,19 @@
 
 /* ---------- sleep timer chip (sits on the eyebrow line, so the header height never changes) ---------- */
 .fp-sleep-chip { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--stripe-gold); background: rgba(21, 10, 13, 0.55); border: 1px solid rgba(226, 171, 63, 0.4); vertical-align: middle; text-transform: none; }
+
+/* ---------- mobile fit: lyrics / like / info buttons and the live lyric line stay inside the frame ---------- */
+@media (max-width: 600px) {
+  .fp-root .fp-main { padding-left: 16px; padding-right: 16px; }
+  .fp-root .fp-lyrics-row { width: 100%; max-width: 420px; flex: 0 0 auto; gap: 6px; }
+  .fp-root .fp-pill { flex: 0 1 auto; min-width: 0; justify-content: center; overflow: hidden; }
+  .fp-root .fp-pill svg { flex: 0 0 auto; }
+  .fp-root .fp-pill--icon { flex: 0 0 34px; }
+  .fp-root .fp-live-line { width: 100%; padding: 0 10px; box-sizing: border-box; overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) {
+  .fp-root .fp-lyrics-row { gap: 5px; }
+  .fp-root .fp-pill { height: 32px; padding: 0 8px; gap: 4px; font-size: 11.5px; }
+  .fp-root .fp-pill svg { width: 13px; height: 13px; }
+  .fp-root .fp-pill--icon { flex-basis: 32px; width: 32px; padding: 0; }
+}

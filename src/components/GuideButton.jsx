@@ -40,7 +40,7 @@ const NEW_FEATURES = [
   { icon: 'mic', title: 'Lyrics script', text: 'In Lyrics, Full view and Synced lyrics, use the script switch to read the lyrics in Original, Roman, \u0926\u0947\u0935\u0928\u093e\u0917\u0930\u0940 or \u0627\u0631\u062f\u0648. Your choice is remembered.' },
   { icon: 'search', title: 'Voice search & recent searches', text: 'Tap the mic button next to the search bar and say a song or artist name (where your browser supports it). Searches you make are kept as \"Recent searches\" on the search page; tap one to search again, or use Clear all.' },
   { icon: 'headphones', title: 'Smooth crossfade', text: 'When one song ends and the next begins, the two blend together for a moment instead of a hard cut. (Not in YouTube player mode, where each song simply plays to the end.)' },
-  { icon: 'download', title: 'Install the app', text: 'At the bottom of the menu you will find \"Install as app\" (on iPhone: Share > Add to Home Screen) plus Android (.apk) and Windows (.exe) downloads, with simple steps. The app then opens full screen like a normal app.' },
+  { icon: 'download', title: 'Install the app', text: 'At the bottom of the menu tap \"Install as app\". If no popup appears, open \"Kaise install karein?\" there for Windows, Android and iPhone steps. The app then opens in its own window like a normal app.' },
 ];
 
 // Good to know (shown at the bottom of the "New" tab).
@@ -73,7 +73,7 @@ const MOBILE_TIPS = [
   { icon: 'menu', title: 'Three-dot menu', text: 'Tap the three dots on a song for Add to queue, Play next, Save to playlist, Download and Copy link. Tap the info button there for song details.' },
   { icon: 'listMusic', title: 'Import a playlist', text: 'Menu > Import from link, then paste a public YouTube / YouTube Music / JioSaavn playlist link.' },
   { icon: 'mic', title: 'Voice search', text: 'Tap the mic next to the search bar and speak a song or artist name. Recent searches show up on the search page.' },
-  { icon: 'download', title: 'Install as app', text: 'Use \"Install as app\" at the bottom of the menu (iPhone: Share > Add to Home Screen) or download the Android app from the same place.' },
+  { icon: 'download', title: 'Install as app', text: 'Use \"Install as app\" at the bottom of the menu (iPhone: Safari > Share > Add to Home Screen).' },
 ];
 
 const PLAYLIST_STEPS = [

@@ -2265,8 +2265,43 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
     advancePlaylist();
   };
 
+  // Songs actually heard, newest last, so Previous can go back to them.
+  const playedStackRef = useRef([]);
+  const lastPlayedRef = useRef(null);
+  const goingBackToRef = useRef(null); // id being restored: don't record that switch
+  useEffect(() => {
+    if (!currentTrack?.id) return;
+    const last = lastPlayedRef.current;
+    if (last && last.track.id !== currentTrack.id) {
+      if (goingBackToRef.current !== currentTrack.id) {
+        playedStackRef.current = [...playedStackRef.current.slice(-49), last];
+      }
+      goingBackToRef.current = null;
+    }
+    lastPlayedRef.current = { track: currentTrack, source: activeSource, index: currentIndex };
+  }, [currentTrack, activeSource, currentIndex]);
+
+  const playPreviousFromHistory = () => {
+    let entry = playedStackRef.current.pop();
+    while (entry && entry.track.id === currentTrack?.id) entry = playedStackRef.current.pop();
+    if (!entry) return false;
+    triggerHaptic();
+    goingBackToRef.current = entry.track.id;
+    prefetchedAutoplayRef.current = null;
+    if (entry.source === "playlist" && playlist?.tracks?.[entry.index]?.id === entry.track.id) {
+      setCurrentIndex(entry.index);
+      setActiveSource("playlist");
+    } else {
+      setSearchTrack(queueTrackOf(entry.track));
+      setActiveSource("search");
+    }
+    setIsPlaying(true);
+    return true;
+  };
+
   const handlePrev = () => {
-    // Custom pick: Previous restarts this song instead of opening some playlist.
+    if (playPreviousFromHistory()) return;
+    // Nothing played before this one: a custom pick just restarts.
     if (activeSource === "search") {
       triggerHaptic();
       const audio = audioRef.current;

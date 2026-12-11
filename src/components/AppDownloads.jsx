@@ -3,12 +3,10 @@ import Icon from "./Icon";
 import "./AppDownloads.css";
 import { canPromptInstall, isIos, isStandalone, promptInstall, subscribeInstall } from "../lib/pwa";
 
-// The native apps live on GitHub Releases (keeps this site light).
-export const RELEASE_URL = "https://github.com/raunakkarn555/raunaknama-music/releases/tag/v4";
-
 const detectPlatform = () => {
   if (typeof navigator === "undefined") return "other";
   const ua = navigator.userAgent || "";
+  if (isIos()) return "iphone";
   if (/android/i.test(ua)) return "android";
   if (/windows/i.test(ua)) return "windows";
   return "other";
@@ -16,30 +14,50 @@ const detectPlatform = () => {
 
 const STEPS = {
   windows: [
-    "Download button dabao, GitHub ka Releases page khulega.",
-    "Neeche \"Assets\" me .exe file chuno: Setup = install hoga, Portable = bina install ke seedha chalega.",
-    "File download hone ke baad us par double-click karo.",
-    "Windows \"protected your PC\" dikhaye to More info, phir Run anyway dabao (app signed nahi hai).",
-    "Setup me Next dabate jao. Install ke baad Raunaknama ka icon Desktop / Start menu me aa jayega.",
+    "Website ko Chrome ya Edge me kholo.",
+    "Upar \"Install as app\" button dabao, phir popup me Install.",
+    "Popup na aaye to address bar me install icon dabao. Chrome: ⋮ menu > Cast, save and share > Install page as app. Edge: ⋯ menu > Apps > Install this site as an app.",
+    "Ho gaya. Raunaknama apni alag window me khulega, Start menu me bhi milega.",
   ],
   android: [
-    "Download button dabao, GitHub ka Releases page khulega.",
-    "Neeche \"Assets\" me .apk file par tap karo, download shuru ho jayega.",
-    "Download hone par file kholo (notification ya Files > Downloads).",
-    "\"Install unknown apps\" ka option aaye to Settings me jakar apne browser ke liye allow karo.",
-    "Install dabao, phir Open. Ho gaya.",
+    "Website ko Chrome me kholo.",
+    "Upar \"Install as app\" button dabao, phir popup me Install.",
+    "Popup na aaye to Chrome ke ⋮ menu me \"Add to Home screen\" ya \"Install app\" dabao.",
+    "Ho gaya. Raunaknama ka icon Home screen / app list me aa jayega.",
+  ],
+  iphone: [
+    "Website ko Safari me kholo.",
+    "Share button dabao.",
+    "\"Add to Home Screen\" chuno, phir Add dabao.",
+    "Ho gaya. Home screen ke icon se app kholo.",
   ],
 };
 
+const TABS = [
+  { id: "windows", label: "Windows", icon: "monitor" },
+  { id: "android", label: "Android", icon: "phone" },
+  { id: "iphone", label: "iPhone", icon: "phone" },
+];
+
+// Already running as an installed app (PWA, or the older .apk / .exe builds).
+const isInsideApp = () =>
+  isStandalone() ||
+  (typeof window !== "undefined" && !!window.Capacitor?.isNativePlatform?.()) ||
+  (typeof navigator !== "undefined" && /electron/i.test(navigator.userAgent || ""));
+
 export default function AppDownloads() {
   const platform = useMemo(detectPlatform, []);
-  const [tab, setTab] = useState(platform === "android" ? "android" : "windows");
+  const [tab, setTab] = useState(platform === "other" ? "windows" : platform);
   const [open, setOpen] = useState(false);
   // Install as app (PWA)
   const [installable, setInstallable] = useState(canPromptInstall());
-  const [showIosHelp, setShowIosHelp] = useState(false);
   useEffect(() => subscribeInstall(() => setInstallable(canPromptInstall())), []);
-  const standalone = isStandalone();
+
+  // No card inside the installed app: there is nothing left to install.
+  if (isInsideApp()) return null;
+
+  // Browser gave us a prompt: install directly. Otherwise show the manual steps.
+  const onInstall = () => (installable ? promptInstall() : setOpen(true));
 
   return (
     <div className="drawer-section apd-card">
@@ -51,30 +69,9 @@ export default function AppDownloads() {
         </div>
       </div>
 
-      {!standalone && (installable || isIos()) && (
-        <>
-          <button
-            type="button"
-            className="apd-btn apd-btn--primary apd-install"
-            onClick={() => (installable ? promptInstall() : setShowIosHelp((v) => !v))}
-          >
-            <Icon name="download" /> Install as app
-          </button>
-          {showIosHelp && !installable && (
-            <p className="apd-sub">iPhone: Safari me Share dabao, phir &quot;Add to Home Screen&quot;.</p>
-          )}
-        </>
-      )}
-
-      <div className="apd-row-btns">
-        <a className="apd-btn apd-btn--primary" href={RELEASE_URL} target="_blank" rel="noopener noreferrer">
-          <Icon name="monitor" /> Windows
-        </a>
-        <a className="apd-btn apd-btn--primary" href={RELEASE_URL} target="_blank" rel="noopener noreferrer">
-          <Icon name="phone" /> Android
-        </a>
-      </div>
-      <p className="apd-sub">Download GitHub Releases se hota hai (v4).</p>
+      <button type="button" className="apd-btn apd-btn--primary apd-install" onClick={onInstall}>
+        <Icon name="download" /> Install as app
+      </button>
 
       <button
         type="button"
@@ -82,19 +79,18 @@ export default function AppDownloads() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
-        <span>Kaise download &amp; install karein?</span>
+        <span>Kaise install karein?</span>
         <Icon name="arrowRight" style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform .2s" }} />
       </button>
 
       {open && (
         <div className="apd-guide">
           <div className="apd-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={tab === "windows"} className={`apd-tab ${tab === "windows" ? "is-active" : ""}`} onClick={() => setTab("windows")}>
-              <Icon name="monitor" /> Windows
-            </button>
-            <button type="button" role="tab" aria-selected={tab === "android"} className={`apd-tab ${tab === "android" ? "is-active" : ""}`} onClick={() => setTab("android")}>
-              <Icon name="phone" /> Android
-            </button>
+            {TABS.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`apd-tab ${tab === t.id ? "is-active" : ""}`} onClick={() => setTab(t.id)}>
+                <Icon name={t.icon} /> {t.label}
+              </button>
+            ))}
           </div>
           <ol className="apd-steps">
             {STEPS[tab].map((t, i) => (

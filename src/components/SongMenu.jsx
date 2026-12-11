@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import "./SongMenu.css";
+import ShareCard from "./ShareCard";
+import DedicateModal from "./DedicateModal";
 import { artistLabel, durationLabel, originalLink, sourceLabel } from "../lib/songInfo";
 
 // Three-dot ("more") + small "i" (details) buttons and the card they open.
@@ -42,12 +44,16 @@ export default function SongMenu({
   onClose, onAddToQueue, onPlayNext, onAddToPlaylist, onDownload, onToast,
 }) {
   const [details, setDetails] = useState(!!initialDetails);
+  const [sharing, setSharing] = useState(false);
+  const [dedicating, setDedicating] = useState(false);
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   if (!track) return null;
+  if (dedicating) return <DedicateModal track={track} onClose={onClose} onToast={onToast} />;
+  if (sharing) return <ShareCard track={track} onClose={onClose} onToast={onToast} />;
 
   const link = originalLink(track);
   const artist = artistLabel(track);
@@ -101,6 +107,8 @@ export default function SongMenu({
           <button type="button" className="sm-act" disabled={downloading} onClick={act(onDownload, false)}>
             <DownIco /> <span>{downloading ? (typeof downloadState === "number" ? `Downloading… ${Math.round(downloadState * 100)}%` : "Preparing download…") : "Download song"}</span>
           </button>
+          <button type="button" className="sm-act" onClick={() => setSharing(true)}><DownIco /> <span>Share card (image / video)</span></button>
+          <button type="button" className="sm-act" onClick={() => setDedicating(true)}><LinkIco /> <span>Dedicate this song</span></button>
           <a className="sm-act" href={link} target="_blank" rel="noopener noreferrer" onClick={onClose}><LinkIco /> <span>Open original song</span></a>
           <button type="button" className="sm-act" onClick={() => copy(link, "Link")}><CopyIco /> <span>Copy song link</span></button>
         </div>

@@ -56,9 +56,6 @@
 .apd-size { opacity: 0.75; font-weight: 600; font-size: 0.68rem; }
 .apd-note { margin: 0; font-size: 0.68rem; line-height: 1.4; color: var(--muted, #a9877a); }
 
-.apd-row-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.apd-row-btns .apd-btn { justify-content: center; padding: 10px 12px; font-size: 0.82rem; }
-.apd-row-btns .apd-btn .ui-icon { width: 16px; height: 16px; }
 .apd-card .apd-sub { margin: 0; }
 .apd-how {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 9px 12px; cursor: pointer;
@@ -69,7 +66,7 @@
 .apd-how:hover { border-color: var(--stripe-gold, #e2ab3f); }
 .apd-how .ui-icon { width: 15px; height: 15px; color: var(--stripe-gold, #e2ab3f); }
 .apd-guide { display: flex; flex-direction: column; gap: 10px; }
-.apd-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.apd-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .apd-tab {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 8px; cursor: pointer;
   font: 700 0.74rem/1 var(--font-body, system-ui); color: var(--muted, #a9877a);
@@ -84,4 +81,4 @@
   font-size: 0.68rem; font-weight: 800; color: var(--stripe-gold, #e2ab3f); background: rgba(226, 171, 63, 0.14);
 }
 
-.apd-install { width: 100%; justify-content: center; margin-bottom: 10px; }
+.apd-install { width: 100%; justify-content: center; padding: 10px 12px; font-size: 0.82rem; }
