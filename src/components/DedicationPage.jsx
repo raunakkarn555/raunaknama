@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import "./Dedication.css";
-import { readDedication } from "../lib/dedication";
+import { loadDedication } from "../lib/dedication";
 import { fetchStream, isSaavnId } from "../streamClient";
 import { durationLabel } from "../lib/songInfo";
 import { parseLrc } from "./ShareCard";
@@ -10,13 +10,15 @@ const API = import.meta.env.VITE_API_BASE_URL || "";
 // Opened from a shared link. Deliberately outside the password gate: it shows
 // only this card and this one song. "Home" leads to the app, which still asks.
 export default function DedicationPage() {
-  const [d] = useState(readDedication);
+  const [d, setD] = useState(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { loadDedication().then((x) => { setD(x); if (x?.du) setTotal(Number(x.du)); setLoaded(true); }); }, []);
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState(null);
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
-  const [total, setTotal] = useState(Number(d?.du) || 0);
+  const [total, setTotal] = useState(0);
   const [lines, setLines] = useState([]);
   const audioRef = useRef(null);
 
@@ -55,7 +57,7 @@ export default function DedicationPage() {
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setTotal(e.currentTarget.duration)}
         onError={() => { setUrl(null); setFailed(true); }} />}
       {!d ? (
-        <article className="dp-card"><p>Ye link adhoora hai. Bhejne wale se dobara bhejne ko kaho.</p></article>
+        <article className="dp-card"><p>{loaded ? "Ye link adhoora ya purana hai. Bhejne wale se dobara bhejne ko kaho." : "Chitthi aa rahi hai…"}</p></article>
       ) : !open ? (
         <article className="dp-card">
           <p className="dp-brand">Raunaknama farmaish</p>

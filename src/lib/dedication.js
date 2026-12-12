@@ -1,6 +1,28 @@
-// A dedication lives entirely in the link (after "#"), so nothing is stored on a server.
+// Short links (/d/<id>) are stored by netlify/functions/dedicate.mjs. If that is not reachable the
+// whole card is packed into the link after "#" instead, so sharing always works.
 const PREFIX = "#dedicate=";
-export const isDedicationUrl = () => window.location.hash.startsWith(PREFIX);
+const SHORT = /^\/d\/([A-Za-z0-9]{4,12})\/?$/;
+const API = import.meta.env.VITE_API_BASE_URL || "";
+export const isDedicationUrl = () => SHORT.test(window.location.pathname) || window.location.hash.startsWith(PREFIX);
+
+export async function createDedicationLink(data) {
+  try {
+    const res = await fetch(`${API}/api/dedicate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    const { id } = await res.json();
+    if (res.ok && id) return `${window.location.origin}/d/${id}`;
+  } catch { /* fall back to the long link */ }
+  return buildDedicationLink(data);
+}
+
+// Short link -> fetched from the server; old long links still open from the "#" part.
+export async function loadDedication() {
+  const m = SHORT.exec(window.location.pathname);
+  if (!m) return readDedication();
+  try {
+    const res = await fetch(`${API}/api/dedicate?id=${m[1]}`);
+    return res.ok ? await res.json() : null;
+  } catch { return null; }
+}
 
 export function buildDedicationLink(data) {
   const bytes = new TextEncoder().encode(JSON.stringify(data));

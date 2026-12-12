@@ -1051,6 +1051,13 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   wantsPlayRef.current = isPlaying;
   const loadTokenRef = useRef(0); // guards against a stale resolve landing after a newer track switch
   const autoplayHistoryRef = useRef(new Set()); // recently auto-played track ids, so the "similar songs" chain doesn't immediately repeat itself
+  // Every song that started playing (newest last). Autoplay never picks one of these again until
+  // 300 other songs have played, so Next keeps finding fresh songs instead of ping-ponging.
+  const rememberPlayed = (id) => {
+    const h = autoplayHistoryRef.current;
+    h.delete(id); h.add(id);
+    if (h.size > 300) h.delete(h.values().next().value);
+  };
   const retriedTrackIdsRef = useRef(new Map()); // track id -> number of forced (cache-bypassing) re-resolves already spent after playback failures
   const currentTrackIdRef = useRef(null); // latest track id, readable from async callbacks
   const preAttachedIdRef = useRef(null); // id of a track whose stream was already attached synchronously inside the "ended" event (see tryInstantAdvance) — the load effect must not redo it
@@ -2279,6 +2286,7 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
       goingBackToRef.current = null;
     }
     lastPlayedRef.current = { track: currentTrack, source: activeSource, index: currentIndex };
+    rememberPlayed(currentTrack.id);
   }, [currentTrack, activeSource, currentIndex]);
 
   const playPreviousFromHistory = () => {
@@ -2717,41 +2725,40 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
   // anything already played recently in this chain. Shared by the prefetch
   // effect below and the fallback path in playNextAutoplayTrack, so both
   // pick candidates the exact same way.
-  const fetchAutoplayCandidate = useCallback((seed) => {
-    if (!seed) return Promise.resolve(null);
-    const pick = (list) => {
-      const candidates = (list || []).filter(
-        (t) =>
-          t?.id &&
-          t.id !== seed.id &&
-          !autoplayHistoryRef.current.has(t.id) &&
-          t.duration &&
-          t.duration <= MAX_AUTOPLAY_DURATION_SECS
-      );
-      return candidates[Math.floor(Math.random() * candidates.length)] || null;
-    };
-    // YouTube Music first: real songs with clean title / artist and square cover art, so the cover
-    // and the lyrics lookup work for auto-played songs too. Plain YouTube search is the fallback.
-    const q = `${seed.channel || seed.title}`;
+  const fetchAutoplayCandidate = useCallback(async (seed) => {
+    if (!seed) return null;
     const viaSaavn = musicSourceRef.current === "saavn";
-    // JioSaavn mode + a JioSaavn seed: use JioSaavn's own "similar songs" radio first (best autoplay matches).
-    if (viaSaavn && isSaavnId(seed.id)) {
-      return fetch(`${API_BASE}/api/saavn?action=suggest&id=${encodeURIComponent(seed.id)}`)
-        .then((res) => (res.ok ? res.json() : { songs: [] }))
-        .catch(() => ({ songs: [] }))
-        .then((data) => pick(data.songs) || fetch(`${API_BASE}/api/saavn?action=search&q=${encodeURIComponent(q)}`)
-          .then((r) => (r.ok ? r.json() : { songs: [] })).then((d) => pick(d.songs)).catch(() => null));
+    const played = autoplayHistoryRef.current;
+    const lastFew = new Set([...played].slice(-10));
+    const usable = (t, seen) => t?.id && t.id !== seed.id && !seen.has(t.id) && (t.duration ? t.duration <= MAX_AUTOPLAY_DURATION_SECS : viaSaavn);
+    const getList = (url, key) => fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((d) => d[key] || []);
+    const saavnSuggest = (id) => getList(`${API_BASE}/api/saavn?action=suggest&id=${encodeURIComponent(id)}`, "songs");
+    const byQuery = async (q) => {
+      if (viaSaavn) return getList(`${API_BASE}/api/saavn?action=search&q=${encodeURIComponent(q)}`, "songs");
+      const list = await getList(`${API_BASE}/api/music-search?q=${encodeURIComponent(q)}`, "songs");
+      return list.length ? list : getList(`${API_BASE}/api/search?q=${encodeURIComponent(`${q} song`)}`, "results");
+    };
+    const firstArtist = seed.artists?.[0] || String(seed.channel || "").split(",")[0].trim();
+    const titleWords = String(seed.title || "").replace(/\(.*?\)|\[.*?\]/g, "").split(/\s+/).slice(0, 3).join(" ");
+    const generic = ["bollywood hit songs", "hindi romantic songs", "90s hindi songs", "old hindi classics", "punjabi hit songs", "latest hindi songs", "sad hindi songs", "party hindi songs"];
+    const steps = [];
+    if (viaSaavn) {
+      [seed, ...playedStackRef.current.slice(-3).reverse().map((e) => e.track)].forEach((t) => { if (isSaavnId(t?.id)) steps.push(() => saavnSuggest(t.id)); });
     }
-    return fetch(viaSaavn ? `${API_BASE}/api/saavn?action=search&q=${encodeURIComponent(q)}` : `${API_BASE}/api/music-search?q=${encodeURIComponent(q)}`)
-      .then((res) => (res.ok ? res.json() : { songs: [] }))
-      .catch(() => ({ songs: [] }))
-      .then((data) => {
-        const hit = pick(data.songs);
-        if (hit || viaSaavn) return hit;
-        return fetch(`${API_BASE}/api/search?q=${encodeURIComponent(`${q} song`)}`)
-          .then((res) => res.json())
-          .then((d) => pick(d.results));
-      });
+    [firstArtist, seed.channel, seed.album, titleWords && `${titleWords} songs`].forEach((q) => { if (q) steps.push(() => byQuery(q)); });
+    steps.push(() => byQuery(generic[Math.floor(Math.random() * generic.length)]));
+    steps.push(() => byQuery(generic[Math.floor(Math.random() * generic.length)]));
+
+    const pool = [];
+    for (const step of steps) {
+      const list = await step();
+      const fresh = list.filter((t) => usable(t, played));
+      if (fresh.length) return fresh[Math.floor(Math.random() * fresh.length)];
+      pool.push(...list);
+    }
+    // Everything found was heard before: still better than silence, just skip the very latest ones.
+    const again = pool.filter((t) => usable(t, lastFew));
+    return again[Math.floor(Math.random() * again.length)] || null;
   }, []);
 
   const playNextAutoplayTrack = () => {
@@ -2776,35 +2783,34 @@ export default function Player({ onTrackChange, menuOpen, onCloseMenu, backgroun
       const next = prefetched.track;
       prefetchedAutoplayRef.current = null;
       autoplayHistoryRef.current.add(next.id);
-      if (autoplayHistoryRef.current.size > 40) {
-        autoplayHistoryRef.current.clear();
-      }
       setSearchTrack(next);
       setActiveSource("search");
       setIsPlaying(true);
       return;
     }
 
-    // Fallback (prefetch hadn't landed yet, or got cleared) — same lookup,
-    // done on demand like before.
-    fetchAutoplayCandidate(seed)
-      .then((next) => {
-        if (!next) {
-          setIsPlaying(false);
-          return;
-        }
-        autoplayHistoryRef.current.add(next.id);
-        if (autoplayHistoryRef.current.size > 40) {
-          autoplayHistoryRef.current.clear();
-        }
-        setSearchTrack(next);
-        setActiveSource("search");
-        setIsPlaying(true);
-      })
-      .catch((err) => {
-        console.error("Autoplay similar-track fetch error:", err);
-        setIsPlaying(false);
-      });
+    // Fallback (prefetch hadn't landed yet, or got cleared) - same lookup, done on demand.
+    // A failed lookup is retried; it only gives up (and says so) after three tries.
+    const attempt = (n) => {
+      fetchAutoplayCandidate(seed)
+        .then((next) => {
+          if (currentTrackIdRef.current !== seed.id) return; // the listener already moved on
+          if (!next) {
+            if (n < 2) { setTimeout(() => attempt(n + 1), 1500); return; }
+            setIsPlaying(false);
+            pushToast("Agla gaana nahi mil paya. Dobara Next dabao.", "warning", 3500);
+            return;
+          }
+          setSearchTrack(next);
+          setActiveSource("search");
+          setIsPlaying(true);
+        })
+        .catch((err) => {
+          console.error("Autoplay similar-track fetch error:", err);
+          if (n < 2) setTimeout(() => attempt(n + 1), 1500); else setIsPlaying(false);
+        });
+    };
+    attempt(0);
   };
 
   // Prefetch the next AUTOPLAY ("similar songs") pick too — same idea as

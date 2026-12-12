@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import "./Dedication.css";
-import { buildDedicationLink } from "../lib/dedication";
+import { createDedicationLink } from "../lib/dedication";
 import { artistLabel } from "../lib/songInfo";
 
 export default function DedicateModal({ track, onClose, onToast }) {
@@ -11,17 +11,21 @@ export default function DedicateModal({ track, onClose, onToast }) {
   const [theme, setTheme] = useState("kagaz");
   const [photo, setPhoto] = useState(1);
 
+  const [busy, setBusy] = useState(false);
+
   const share = async () => {
-    const url = buildDedicationLink({
+    setBusy(true);
+    const url = await createDedicationLink({
       id: track.id, t: track.title, a: artistLabel(track),
       c: (track.albumCover || track.thumbnailUrl || "").replace("150x150", "500x500"),
       to: to.trim(), from: from.trim(), msg: msg.trim(),
       al: track.album || "", du: Number(track.duration) || 0, th: theme, bg: photo, ts: Date.now(),
     });
+    setBusy(false);
     setLink(url);
     if (navigator.share && window.matchMedia?.("(pointer: coarse)").matches) {
-      try { await navigator.share({ title: "A song for you", text: `${to.trim()}, tumhare liye ek gaana 🎶`, url }); } catch { /* sheet closed */ }
-      return;
+      try { await navigator.share({ title: "A song for you", text: `${to.trim()}, tumhare liye ek gaana 🎶`, url }); return; }
+      catch (e) { if (e?.name === "AbortError") return; /* share sheet refused: copy instead */ }
     }
     try { await navigator.clipboard.writeText(url); onToast?.("Dedication link copy ho gaya", "success", 2500); }
     catch { onToast?.("Neeche se link copy kar lo", "warning", 3000); }
@@ -47,7 +51,7 @@ export default function DedicateModal({ track, onClose, onToast }) {
             </button>
           ))}
         </div>
-        <button type="button" className="dd-primary" disabled={!to.trim()} onClick={share}>Share dedication</button>
+        <button type="button" className="dd-primary" disabled={!to.trim() || busy} onClick={share}>{busy ? "Link ban raha hai…" : "Share dedication"}</button>
         {link && <input readOnly value={link} aria-label="Dedication link" onFocus={(e) => e.target.select()} />}
         <button type="button" className="dd-ghost" onClick={onClose}>Close</button>
       </div>

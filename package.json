@@ -15,6 +15,7 @@
     "test:resolver": "node test-resolver.mjs"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.13",
     "bgutils-js": "~3.2.0",
     "firebase": "^10.13.0",
     "hls.js": "^1.6.18",
